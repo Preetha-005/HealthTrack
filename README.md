@@ -4,10 +4,10 @@ HealthTrack is a lightweight web application that lets patients log symptoms wit
 
 ## Features
 
-- **Patient Registry & Symptom Data Model**: Persists unique `patient_id` records and profile details (`full_name`, `age`, `gender`, `notes`) in a `patients` table alongside `symptom_logs` (`patient_id`, `symptom_description`, `severity` 1–10, `timestamp`, and `created_at`) in SQLite with a composite `(patient_id, timestamp)` index.
-- **Validated Submission & Patient APIs**: `POST /api/patients` registers unique patient IDs and optional profile details (preventing duplicates with `409 Conflict`), and `POST /api/symptoms` validates non-empty descriptions, integer severity (`1–10`), and normalizes timestamps to UTC ISO-8601.
+- **Patient Registry & Symptom Data Model**: Persists unique `patient_id` records (auto-generated sequentially as `P001`, `P002`, `P003`, ...) and profile details (`full_name`, `age`, `gender`, `notes`) in a `patients` table alongside `symptom_logs` (`patient_id`, `symptom_description`, `severity` 1–10, `timestamp`, and `created_at`) in SQLite with a composite `(patient_id, timestamp)` index.
+- **Validated Submission & Patient APIs**: `POST /api/patients` atomically generates unique sequential IDs inside a `BEGIN IMMEDIATE` transaction (or validates explicit IDs and prevents duplicates with `409 Conflict`), and `POST /api/symptoms` validates non-empty descriptions, integer severity (`1–10`), and normalizes timestamps to UTC ISO-8601.
 - **Sorted Patient History API**: `GET /api/patients/{patient_id}/symptoms` returns all logs for a patient sorted chronologically (`?order=asc` or `?order=desc`).
-- **Patient-Facing Web UI**: Clickable patient code badges, patient selection dropdown, inline **Add Patient** form (with profile details) synchronized with the symptom form, patient details bar, summary stats, sortable history table, empty states, and an interactive severity-over-time SVG line chart with hover tooltips.
+- **Patient-Facing Web UI**: Navy blue (`#03396C`) & white clinical interface with clickable patient code badges, an Active Patient dropdown, a read-only auto-ID **Add Patient** dialog, a searchable patient selector in the symptom form (restricted to registered patients), patient details bar, summary stats, sortable history table, empty states, and an interactive severity-over-time SVG line chart with hover tooltips.
 - **Frontend Error Handling**: Handles client-side validation errors, HTTP 4xx/5xx API validation errors, request timeouts, and unreachable-server states with clear user feedback and retry controls.
 
 ## Project Structure
@@ -50,7 +50,7 @@ pip install -r requirements.txt
 
 ### 2. (Optional) Seed sample symptom history
 
-To populate sample entries for patients `P-101` and `P-102` across several days:
+To populate sample entries for patients `P001`, `P002`, and `P003` across several days:
 ```bash
 python seed.py
 ```
@@ -97,24 +97,26 @@ List all registered patient IDs sorted alphabetically.
 ### `GET /api/patients/details`
 List all registered patients including profile details (`full_name`, `age`, `gender`, `notes`, `created_at`).
 
+### `GET /api/patients/next-id`
+Preview the next sequentially generated patient ID (`{"next_patient_id": "P004"}`).
+
 ### `GET /api/patients/{patient_id}`
 Fetch profile details for a specific patient (`404` if not found).
 
 ### `POST /api/patients`
-Register a new unique patient ID with optional profile details (`full_name`, `age`, `gender`, `notes`).
+Register a new patient with optional profile details (`full_name`, `age`, `gender` — `Male`, `Female`, or `Prefer not to say` — and `notes`). When `patient_id` is omitted, the backend atomically generates the next sequential ID (`P001`, `P002`, ...).
 
 **Request body:**
 ```json
 {
-  "patient_id": "P-104",
   "full_name": "Jordan Lee",
   "age": 36,
-  "gender": "Non-binary",
+  "gender": "Prefer not to say",
   "notes": "Baseline allergy tracking"
 }
 ```
 - Returns `201 Created` with the created patient record.
-- Returns `422 Unprocessable Entity` if empty or invalid format, or `409 Conflict` if the patient ID already exists (case-insensitive).
+- Returns `422 Unprocessable Entity` if validation fails, or `409 Conflict` if an explicit patient ID already exists (case-insensitive).
 
 ### `GET /api/health`
 Simple health check endpoint returning `{"status": "ok"}`.

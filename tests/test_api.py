@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -258,7 +259,7 @@ def test_register_and_fetch_patient_details(client: TestClient) -> None:
             "patient_id": "P-601",
             "full_name": "  Jordan Lee  ",
             "age": 41,
-            "gender": "  Non-binary ",
+            "gender": "  Prefer not to say ",
             "notes": "  Seasonal allergies  ",
         },
     )
@@ -267,7 +268,7 @@ def test_register_and_fetch_patient_details(client: TestClient) -> None:
     assert created["patient_id"] == "P-601"
     assert created["full_name"] == "Jordan Lee"
     assert created["age"] == 41
-    assert created["gender"] == "Non-binary"
+    assert created["gender"] == "Prefer not to say"
     assert created["notes"] == "Seasonal allergies"
 
     details_res = client.get("/api/patients/details")
@@ -311,3 +312,82 @@ def test_migrates_legacy_patients_table_without_details(tmp_path: Path) -> None:
         assert len(res.json()["patients"]) == 1
         assert res.json()["patients"][0]["patient_id"] == "P-OLD"
         assert res.json()["patients"][0]["full_name"] == ""
+
+
+def test_auto_generates_sequential_patient_ids_and_previews_next(client: TestClient) -> None:
+    preview_1 = client.get("/api/patients/next-id")
+    assert preview_1.status_code == 200
+    assert preview_1.json() == {"next_patient_id": "P001"}
+
+    first = client.post("/api/patients", json={"full_name": "Alice Kim", "gender": "Female"})
+    assert first.status_code == 201
+    assert first.json()["patient_id"] == "P001"
+
+    second = client.post("/api/patients", json={"full_name": "Bob Diaz", "gender": "Male"})
+    assert second.status_code == 201
+    assert second.json()["patient_id"] == "P002"
+
+    # If P005 exists, the next auto-generated ID must jump to P006.
+    p5 = client.post("/api/patients", json={"patient_id": "P005", "full_name": "Chris Park"})
+    assert p5.status_code == 201
+
+    preview_next = client.get("/api/patients/next-id")
+    assert preview_next.status_code == 200
+    assert preview_next.json() == {"next_patient_id": "P006"}
+
+    sixth = client.post("/api/patients", json={"full_name": "Dana Fox"})
+    assert sixth.status_code == 201
+    assert sixth.json()["patient_id"] == "P006"
+
+
+def test_auto_generation_preserves_legacy_ids_and_persists_across_restart(tmp_path: Path) -> None:
+    db_file = tmp_path / "sequential_restart.db"
+
+    app_one = create_app(db_path=db_file)
+    with TestClient(app_one) as client_one:
+        # Existing legacy patient with symptom log
+        symptom = client_one.post(
+            "/api/symptoms",
+            json={
+                "patient_id": "P-101",
+                "symptom_description": "Legacy entry",
+                "severity": 4,
+            },
+        )
+        assert symptom.status_code == 201
+
+        created = client_one.post("/api/patients", json={"full_name": "New Patient"})
+        assert created.status_code == 201
+        assert created.json()["patient_id"] == "P001"
+
+    app_two = create_app(db_path=db_file)
+    with TestClient(app_two) as client_two:
+        assert client_two.get("/api/patients/P-101/symptoms").json()["count"] == 1
+        assert client_two.get("/api/patients/next-id").json() == {"next_patient_id": "P002"}
+
+        next_created = client_two.post("/api/patients", json={"full_name": "Another Patient"})
+        assert next_created.status_code == 201
+        assert next_created.json()["patient_id"] == "P002"
+
+
+def test_concurrent_patient_registrations_produce_unique_sequential_ids(tmp_path: Path) -> None:
+    db_file = tmp_path / "concurrent.db"
+    test_app = create_app(db_path=db_file)
+
+    with TestClient(test_app) as client:
+        def register_one(idx: int) -> tuple[int, str]:
+            res = client.post("/api/patients", json={"full_name": f"Patient {idx}"})
+            return res.status_code, res.json()["patient_id"]
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(register_one, range(10)))
+
+        assert all(status_code == 201 for status_code, _ in results)
+        generated_ids = sorted(pid for _, pid in results)
+        assert generated_ids == [f"P{i:03d}" for i in range(1, 11)]
+
+
+@pytest.mark.parametrize("bad_gender", ["Non-binary", "Other", "Unknown"])
+def test_rejects_disallowed_gender_values(client: TestClient, bad_gender: str) -> None:
+    res = client.post("/api/patients", json={"full_name": "Alex", "gender": bad_gender})
+    assert res.status_code == 422
