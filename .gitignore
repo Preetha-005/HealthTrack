@@ -1,0 +1,19 @@
+# Virtual environment
+.venv/
+venv/
+
+# Python cache & tests
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Local database files
+*.db
+*.sqlite
+*.sqlite3
+
+# Environment & editor files
+.env
+.DS_Store
+Thumbs.db
