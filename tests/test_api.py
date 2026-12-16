@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -248,3 +249,65 @@ def test_registered_patient_persists_across_app_restart(tmp_path: Path) -> None:
         )
         assert symptom_res.status_code == 201
         assert client_two.get("/api/patients/P-500/symptoms").json()["count"] == 1
+
+
+def test_register_and_fetch_patient_details(client: TestClient) -> None:
+    create_res = client.post(
+        "/api/patients",
+        json={
+            "patient_id": "P-601",
+            "full_name": "  Jordan Lee  ",
+            "age": 41,
+            "gender": "  Non-binary ",
+            "notes": "  Seasonal allergies  ",
+        },
+    )
+    assert create_res.status_code == 201
+    created = create_res.json()
+    assert created["patient_id"] == "P-601"
+    assert created["full_name"] == "Jordan Lee"
+    assert created["age"] == 41
+    assert created["gender"] == "Non-binary"
+    assert created["notes"] == "Seasonal allergies"
+
+    details_res = client.get("/api/patients/details")
+    assert details_res.status_code == 200
+    assert details_res.json()["patients"][0]["full_name"] == "Jordan Lee"
+
+    single_res = client.get("/api/patients/P-601")
+    assert single_res.status_code == 200
+    assert single_res.json()["notes"] == "Seasonal allergies"
+
+    missing_res = client.get("/api/patients/P-999")
+    assert missing_res.status_code == 404
+
+
+@pytest.mark.parametrize("bad_age", [-1, 131, True, "thirty"])
+def test_register_patient_rejects_invalid_age(client: TestClient, bad_age: object) -> None:
+    res = client.post(
+        "/api/patients",
+        json={"patient_id": "P-602", "age": bad_age},
+    )
+    assert res.status_code == 422
+
+
+def test_migrates_legacy_patients_table_without_details(tmp_path: Path) -> None:
+    db_file = tmp_path / "legacy.db"
+    conn = sqlite3.connect(db_file)
+    conn.execute(
+        "CREATE TABLE patients (patient_id TEXT PRIMARY KEY, created_at TEXT NOT NULL)"
+    )
+    conn.execute(
+        "INSERT INTO patients (patient_id, created_at) VALUES (?, ?)",
+        ("P-OLD", "2026-12-01T00:00:00.000000Z"),
+    )
+    conn.commit()
+    conn.close()
+
+    migrated_app = create_app(db_path=db_file)
+    with TestClient(migrated_app) as test_client:
+        res = test_client.get("/api/patients/details")
+        assert res.status_code == 200
+        assert len(res.json()["patients"]) == 1
+        assert res.json()["patients"][0]["patient_id"] == "P-OLD"
+        assert res.json()["patients"][0]["full_name"] == ""
