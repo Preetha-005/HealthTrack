@@ -1,0 +1,110 @@
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException, Query, status
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from app.db import (
+    get_symptom_logs_for_patient,
+    init_db,
+    insert_symptom_log,
+    list_patient_ids,
+    resolve_db_path,
+)
+from app.schemas import (
+    PatientSymptomResponse,
+    SymptomCreate,
+    SymptomLog,
+    validate_patient_id_value,
+)
+
+STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+
+
+def create_app(db_path: str | Path | None = None) -> FastAPI:
+    resolved_db = resolve_db_path(db_path)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        init_db(resolved_db)
+        yield
+
+    application = FastAPI(
+        title="HealthTrack Symptom Tracker",
+        version="1.0.0",
+        description="API for logging patient symptoms and reviewing severity trends over time.",
+        lifespan=lifespan,
+    )
+
+    @application.get("/api/health", tags=["system"])
+    def health_check() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @application.post(
+        "/api/symptoms",
+        response_model=SymptomLog,
+        status_code=status.HTTP_201_CREATED,
+        tags=["symptoms"],
+    )
+    def create_symptom_log(payload: SymptomCreate) -> dict:
+        occurred_at = payload.timestamp or datetime.now(timezone.utc)
+        return insert_symptom_log(
+            patient_id=payload.patient_id,
+            symptom_description=payload.symptom_description,
+            severity=payload.severity,
+            timestamp=occurred_at,
+            db_path=resolved_db,
+        )
+
+    @application.get("/api/patients", tags=["patients"])
+    def get_patients() -> dict[str, list[str]]:
+        return {"patients": list_patient_ids(db_path=resolved_db)}
+
+    @application.get(
+        "/api/patients/{patient_id}/symptoms",
+        response_model=PatientSymptomResponse,
+        tags=["symptoms"],
+    )
+    def get_patient_symptoms(
+        patient_id: str,
+        order: Literal["asc", "desc"] = Query(
+            default="asc",
+            description="Sort order by symptom timestamp: 'asc' (oldest first) or 'desc' (newest first).",
+        ),
+    ) -> dict:
+        try:
+            cleaned_patient_id = validate_patient_id_value(patient_id)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=str(exc),
+            ) from exc
+
+        logs = get_symptom_logs_for_patient(
+            patient_id=cleaned_patient_id,
+            order=order,
+            db_path=resolved_db,
+        )
+        return {
+            "patient_id": cleaned_patient_id,
+            "count": len(logs),
+            "order": order,
+            "logs": logs,
+        }
+
+    if STATIC_DIR.exists():
+        application.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+        @application.get("/", include_in_schema=False)
+        def serve_index() -> FileResponse:
+            return FileResponse(STATIC_DIR / "index.html")
+
+    return application
+
+
+app = create_app()
