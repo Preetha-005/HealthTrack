@@ -2,16 +2,23 @@
 
 const REQUEST_TIMEOUT_MS = 8000;
 const SVG_NS = "http://www.w3.org/2000/svg";
+const PATIENT_ID_REGEX = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 const state = {
-  activePatientId: "P-101",
+  patients: [],
+  activePatientId: "",
   sortOrder: "desc",
   logsAsc: [],
 };
 
 const els = {
-  patientLookupForm: document.getElementById("patient-lookup-form"),
-  activePatientInput: document.getElementById("active-patient-input"),
+  patientSelect: document.getElementById("patient-select"),
+  addPatientBtn: document.getElementById("add-patient-btn"),
+  addPatientForm: document.getElementById("add-patient-form"),
+  newPatientInput: document.getElementById("new-patient-input"),
+  savePatientBtn: document.getElementById("save-patient-btn"),
+  cancelPatientBtn: document.getElementById("cancel-patient-btn"),
+  addPatientError: document.getElementById("add-patient-error"),
   knownPatientsList: document.getElementById("known-patients"),
   symptomForm: document.getElementById("symptom-form"),
   patientIdInput: document.getElementById("patient-id-input"),
@@ -93,6 +100,17 @@ function formatShortDate(isoString) {
   }).format(parsed);
 }
 
+function validatePatientIdInput(rawValue) {
+  const trimmed = rawValue.trim();
+  if (!trimmed) {
+    return "Patient ID cannot be empty.";
+  }
+  if (!PATIENT_ID_REGEX.test(trimmed)) {
+    return "Patient ID must be 1-64 characters using letters, numbers, dots, hyphens, or underscores.";
+  }
+  return null;
+}
+
 function showFormFeedback(message, type) {
   els.formFeedback.textContent = message;
   els.formFeedback.className = `alert ${type === "error" ? "alert-error" : "alert-success"}`;
@@ -101,6 +119,29 @@ function showFormFeedback(message, type) {
 function clearFormFeedback() {
   els.formFeedback.textContent = "";
   els.formFeedback.className = "alert hidden";
+}
+
+function showAddPatientError(message) {
+  els.addPatientError.textContent = message;
+  els.addPatientError.classList.remove("hidden");
+}
+
+function clearAddPatientError() {
+  els.addPatientError.textContent = "";
+  els.addPatientError.classList.add("hidden");
+}
+
+function openAddPatientPopover() {
+  clearAddPatientError();
+  els.newPatientInput.value = "";
+  els.addPatientForm.classList.remove("hidden");
+  els.newPatientInput.focus();
+}
+
+function closeAddPatientPopover() {
+  clearAddPatientError();
+  els.newPatientInput.value = "";
+  els.addPatientForm.classList.add("hidden");
 }
 
 async function fetchJson(url, options = {}) {
@@ -149,30 +190,69 @@ function extractErrorMessage(payload, statusCode) {
   return `Server returned an unexpected error (HTTP ${statusCode}).`;
 }
 
-async function refreshKnownPatients() {
-  try {
-    const data = await fetchJson("/api/patients");
-    els.knownPatientsList.innerHTML = "";
-    (data.patients || []).forEach((id) => {
-      const option = document.createElement("option");
-      option.value = id;
-      els.knownPatientsList.appendChild(option);
-    });
-  } catch {
-    // Non-critical autocomplete lookup; manual patient ID entry still works.
+function renderPatientOptions(preferredPatientId = null) {
+  els.patientSelect.innerHTML = "";
+  els.knownPatientsList.innerHTML = "";
+
+  if (state.patients.length === 0) {
+    const emptyOption = document.createElement("option");
+    emptyOption.value = "";
+    emptyOption.textContent = "No patients yet";
+    els.patientSelect.appendChild(emptyOption);
+    els.patientSelect.disabled = true;
+    return "";
   }
+
+  els.patientSelect.disabled = false;
+  state.patients.forEach((id) => {
+    const selectOption = document.createElement("option");
+    selectOption.value = id;
+    selectOption.textContent = id;
+    els.patientSelect.appendChild(selectOption);
+
+    const listOption = document.createElement("option");
+    listOption.value = id;
+    els.knownPatientsList.appendChild(listOption);
+  });
+
+  let selectedId = state.patients[0];
+  if (preferredPatientId && state.patients.includes(preferredPatientId)) {
+    selectedId = preferredPatientId;
+  } else if (state.activePatientId && state.patients.includes(state.activePatientId)) {
+    selectedId = state.activePatientId;
+  }
+
+  els.patientSelect.value = selectedId;
+  return selectedId;
+}
+
+async function refreshPatients(preferredPatientId = null) {
+  const data = await fetchJson("/api/patients");
+  state.patients = data.patients || [];
+  return renderPatientOptions(preferredPatientId);
+}
+
+function renderNoPatientSelected() {
+  state.activePatientId = "";
+  state.logsAsc = [];
+  els.activePatientBadge.textContent = "No patient selected";
+  els.patientIdInput.value = "";
+  renderSummary([]);
+  renderChart([]);
+  renderTable();
 }
 
 async function loadPatientHistory(patientId) {
   const trimmed = patientId.trim();
   if (!trimmed) {
-    els.historyErrorText.textContent = "Please enter a patient ID to view symptom history.";
-    els.historyError.classList.remove("hidden");
+    renderNoPatientSelected();
     return;
   }
 
   state.activePatientId = trimmed;
-  els.activePatientInput.value = trimmed;
+  if (state.patients.includes(trimmed)) {
+    els.patientSelect.value = trimmed;
+  }
   els.patientIdInput.value = trimmed;
   els.activePatientBadge.textContent = `Patient: ${trimmed}`;
   els.historyError.classList.add("hidden");
@@ -215,6 +295,9 @@ function renderTable() {
   els.tableBody.innerHTML = "";
 
   if (rows.length === 0) {
+    els.tableEmpty.textContent = state.activePatientId
+      ? `No symptom records for ${state.activePatientId} yet. Log a symptom on the left to get started.`
+      : "No patient selected. Click Add Patient above or enter a Patient ID in the form.";
     els.tableEmpty.classList.remove("hidden");
     els.tableWrapper.classList.add("hidden");
     return;
@@ -261,7 +344,9 @@ function renderChart(logsAsc) {
 
   if (logsAsc.length === 0) {
     els.chartSvg.classList.add("hidden");
-    els.chartEmpty.textContent = "No symptom logs yet for this patient.";
+    els.chartEmpty.textContent = state.activePatientId
+      ? `No symptom logs recorded yet for ${state.activePatientId}.`
+      : "Add or select a patient to view severity trends.";
     els.chartEmpty.classList.remove("hidden");
     return;
   }
@@ -429,6 +514,51 @@ function renderChart(logsAsc) {
   });
 }
 
+async function handleAddPatientSubmit(event) {
+  event.preventDefault();
+  clearAddPatientError();
+
+  const candidateId = els.newPatientInput.value.trim();
+  const formatError = validatePatientIdInput(candidateId);
+  if (formatError) {
+    showAddPatientError(formatError);
+    els.newPatientInput.focus();
+    return;
+  }
+
+  const alreadyExists = state.patients.some(
+    (existingId) => existingId.toLowerCase() === candidateId.toLowerCase()
+  );
+  if (alreadyExists) {
+    showAddPatientError(`Patient ID '${candidateId}' already exists.`);
+    els.newPatientInput.focus();
+    return;
+  }
+
+  els.savePatientBtn.disabled = true;
+  els.savePatientBtn.textContent = "Adding...";
+
+  try {
+    const created = await fetchJson("/api/patients", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ patient_id: candidateId }),
+    });
+
+    const newId = created.patient_id;
+    closeAddPatientPopover();
+    await refreshPatients(newId);
+    await loadPatientHistory(newId);
+    showFormFeedback(`Patient ${newId} added and selected.`, "success");
+  } catch (err) {
+    showAddPatientError(err.message);
+    els.newPatientInput.focus();
+  } finally {
+    els.savePatientBtn.disabled = false;
+    els.savePatientBtn.textContent = "Add";
+  }
+}
+
 async function handleSymptomSubmit(event) {
   event.preventDefault();
   clearFormFeedback();
@@ -438,8 +568,9 @@ async function handleSymptomSubmit(event) {
   const severity = Number(els.severityInput.value);
   const rawTimestamp = els.timestampInput.value;
 
-  if (!patientId) {
-    showFormFeedback("Patient ID is required.", "error");
+  const patientError = validatePatientIdInput(patientId);
+  if (patientError) {
+    showFormFeedback(patientError, "error");
     els.patientIdInput.focus();
     return;
   }
@@ -485,12 +616,29 @@ async function handleSymptomSubmit(event) {
     els.timestampInput.value = toLocalDateTimeInputValue(new Date());
     showFormFeedback(`Symptom saved for ${patientId}.`, "success");
 
-    await Promise.all([refreshKnownPatients(), loadPatientHistory(patientId)]);
+    await refreshPatients(patientId);
+    await loadPatientHistory(patientId);
   } catch (err) {
     showFormFeedback(err.message, "error");
   } finally {
     els.submitBtn.disabled = false;
     els.submitBtn.textContent = "Save Symptom Entry";
+  }
+}
+
+async function bootstrapPatients() {
+  els.historyError.classList.add("hidden");
+  try {
+    const selectedId = await refreshPatients();
+    if (selectedId) {
+      await loadPatientHistory(selectedId);
+    } else {
+      renderNoPatientSelected();
+    }
+  } catch (err) {
+    renderNoPatientSelected();
+    els.historyErrorText.textContent = err.message;
+    els.historyError.classList.remove("hidden");
   }
 }
 
@@ -508,9 +656,36 @@ function init() {
     els.timestampInput.value = toLocalDateTimeInputValue(new Date());
   });
 
-  els.patientLookupForm.addEventListener("submit", (event) => {
-    event.preventDefault();
-    loadPatientHistory(els.activePatientInput.value);
+  els.patientSelect.addEventListener("change", () => {
+    clearFormFeedback();
+    loadPatientHistory(els.patientSelect.value);
+  });
+
+  els.addPatientBtn.addEventListener("click", () => {
+    if (els.addPatientForm.classList.contains("hidden")) {
+      openAddPatientPopover();
+    } else {
+      closeAddPatientPopover();
+    }
+  });
+
+  els.cancelPatientBtn.addEventListener("click", closeAddPatientPopover);
+  els.addPatientForm.addEventListener("submit", handleAddPatientSubmit);
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !els.addPatientForm.classList.contains("hidden")) {
+      closeAddPatientPopover();
+    }
+  });
+
+  document.addEventListener("click", (event) => {
+    if (
+      !els.addPatientForm.classList.contains("hidden") &&
+      !els.addPatientForm.contains(event.target) &&
+      !els.addPatientBtn.contains(event.target)
+    ) {
+      closeAddPatientPopover();
+    }
   });
 
   els.symptomForm.addEventListener("submit", handleSymptomSubmit);
@@ -521,11 +696,14 @@ function init() {
   });
 
   els.retryLoadBtn.addEventListener("click", () => {
-    loadPatientHistory(state.activePatientId);
+    if (state.activePatientId) {
+      loadPatientHistory(state.activePatientId);
+    } else {
+      bootstrapPatients();
+    }
   });
 
-  refreshKnownPatients();
-  loadPatientHistory(state.activePatientId);
+  bootstrapPatients();
 }
 
 init();

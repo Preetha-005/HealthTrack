@@ -85,12 +85,13 @@ body {
 }
 
 .patient-switcher {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-.patient-switcher label {
+.patient-switcher > label {
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--muted);
@@ -99,10 +100,50 @@ body {
 .switcher-controls {
   display: flex;
   gap: 8px;
+  align-items: center;
 }
 
-.switcher-controls input {
-  width: 180px;
+.switcher-controls select {
+  min-width: 170px;
+  width: auto;
+}
+
+.add-patient-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 310px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.1);
+  z-index: 20;
+}
+
+.add-patient-popover label {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 6px;
+}
+
+.add-patient-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.add-patient-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.inline-error {
+  margin: 7px 0 0;
+  font-size: 0.8rem;
+  color: var(--error-text);
 }
 
 .layout {
@@ -477,7 +518,13 @@ tbody tr:last-child td {
     width: 100%;
   }
 
-  .switcher-controls input {
+  .switcher-controls select {
     flex: 1;
+  }
+
+  .add-patient-popover {
+    position: static;
+    width: 100%;
+    margin-top: 8px;
   }
 }

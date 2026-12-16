@@ -21,22 +21,34 @@
         </div>
       </div>
 
-      <form id="patient-lookup-form" class="patient-switcher" novalidate>
-        <label for="active-patient-input">Active Patient ID</label>
+      <div class="patient-switcher">
+        <label for="patient-select">Active Patient</label>
         <div class="switcher-controls">
-          <input
-            id="active-patient-input"
-            type="text"
-            list="known-patients"
-            placeholder="e.g. P-101"
-            maxlength="64"
-            autocomplete="off"
-            required
-          >
-          <datalist id="known-patients"></datalist>
-          <button type="submit" class="btn btn-secondary">Load Logs</button>
+          <select id="patient-select" aria-label="Select active patient">
+            <option value="">No patients yet</option>
+          </select>
+          <button type="button" id="add-patient-btn" class="btn btn-secondary">
+            Add Patient
+          </button>
         </div>
-      </form>
+        <form id="add-patient-form" class="add-patient-popover hidden" novalidate>
+          <label for="new-patient-input">New Patient ID</label>
+          <div class="add-patient-row">
+            <input
+              id="new-patient-input"
+              type="text"
+              placeholder="e.g. P-103"
+              maxlength="64"
+              autocomplete="off"
+              required
+            >
+            <button type="submit" id="save-patient-btn" class="btn btn-primary">Add</button>
+            <button type="button" id="cancel-patient-btn" class="btn btn-secondary">Cancel</button>
+          </div>
+          <p id="add-patient-error" class="inline-error hidden" role="alert"></p>
+        </form>
+      </div>
+      <datalist id="known-patients"></datalist>
     </div>
   </header>
 
