@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>HealthTrack — Patient Symptom Tracker</title>
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/styles.css?v=3">
 </head>
 <body>
   <header class="topbar">
@@ -32,20 +32,68 @@
           </button>
         </div>
         <form id="add-patient-form" class="add-patient-popover hidden" novalidate>
-          <label for="new-patient-input">New Patient ID</label>
-          <div class="add-patient-row">
+          <div class="popover-header">
+            <strong>Register New Patient</strong>
+          </div>
+          <div class="popover-field">
+            <label for="new-patient-input">Patient ID *</label>
             <input
               id="new-patient-input"
               type="text"
-              placeholder="e.g. P-103"
+              placeholder="e.g. P-104"
               maxlength="64"
               autocomplete="off"
               required
             >
-            <button type="submit" id="save-patient-btn" class="btn btn-primary">Add</button>
-            <button type="button" id="cancel-patient-btn" class="btn btn-secondary">Cancel</button>
+          </div>
+          <div class="popover-field">
+            <label for="new-patient-name">Full Name</label>
+            <input
+              id="new-patient-name"
+              type="text"
+              placeholder="e.g. Jordan Lee"
+              maxlength="120"
+              autocomplete="off"
+            >
+          </div>
+          <div class="popover-grid">
+            <div class="popover-field">
+              <label for="new-patient-age">Age</label>
+              <input
+                id="new-patient-age"
+                type="number"
+                min="0"
+                max="130"
+                step="1"
+                placeholder="e.g. 36"
+              >
+            </div>
+            <div class="popover-field">
+              <label for="new-patient-gender">Gender</label>
+              <select id="new-patient-gender">
+                <option value="">Select...</option>
+                <option value="Female">Female</option>
+                <option value="Male">Male</option>
+                <option value="Non-binary">Non-binary</option>
+                <option value="Prefer not to say">Prefer not to say</option>
+              </select>
+            </div>
+          </div>
+          <div class="popover-field">
+            <label for="new-patient-notes">Clinical Notes</label>
+            <input
+              id="new-patient-notes"
+              type="text"
+              placeholder="e.g. Baseline allergy tracking"
+              maxlength="500"
+              autocomplete="off"
+            >
           </div>
           <p id="add-patient-error" class="inline-error hidden" role="alert"></p>
+          <div class="add-patient-actions">
+            <button type="button" id="cancel-patient-btn" class="btn btn-secondary">Cancel</button>
+            <button type="submit" id="save-patient-btn" class="btn btn-primary">Save Patient</button>
+          </div>
         </form>
       </div>
       <datalist id="known-patients"></datalist>
@@ -129,6 +177,20 @@
     </section>
 
     <div class="main-column">
+      <section class="card patient-directory-card" aria-label="Patient codes and details">
+        <div class="directory-header">
+          <span class="directory-label">Patients (click a code to view trends &amp; logs)</span>
+        </div>
+        <div id="patient-code-strip" class="patient-code-strip" role="list"></div>
+        <div id="patient-details-bar" class="patient-details-bar">
+          <div class="patient-details-main">
+            <strong id="detail-name">No patient selected</strong>
+            <span id="detail-meta" class="muted">Select or add a patient to view details.</span>
+          </div>
+          <p id="detail-notes" class="patient-notes hidden"></p>
+        </div>
+      </section>
+
       <section class="summary-grid" aria-label="Patient summary">
         <div class="stat-card">
           <span class="stat-label">Logged Entries</span>
@@ -204,6 +266,6 @@
     </div>
   </main>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=3"></script>
 </body>
 </html>

@@ -112,38 +112,131 @@ body {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  width: 310px;
+  width: 340px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 12px;
-  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.1);
+  padding: 14px;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.12);
   z-index: 20;
 }
 
-.add-patient-popover label {
-  display: block;
-  font-size: 0.8rem;
-  font-weight: 600;
+.popover-header {
+  margin-bottom: 10px;
+  font-size: 0.92rem;
   color: var(--text);
-  margin-bottom: 6px;
 }
 
-.add-patient-row {
+.popover-field {
+  margin-bottom: 10px;
+}
+
+.popover-field label {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.popover-grid {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 8px;
+}
+
+.add-patient-actions {
   display: flex;
-  gap: 6px;
-  align-items: center;
-}
-
-.add-patient-row input {
-  flex: 1;
-  min-width: 0;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
 }
 
 .inline-error {
-  margin: 7px 0 0;
+  margin: 4px 0 0;
   font-size: 0.8rem;
   color: var(--error-text);
+}
+
+.patient-directory-card {
+  padding: 14px 18px;
+}
+
+.directory-header {
+  margin-bottom: 10px;
+}
+
+.directory-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.patient-code-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.patient-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: var(--text);
+  font-size: 0.84rem;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.patient-chip:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.patient-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.patient-chip-code {
+  font-weight: 700;
+}
+
+.patient-chip-name {
+  opacity: 0.85;
+  font-size: 0.8rem;
+}
+
+.patient-details-bar {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.patient-details-main {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.patient-details-main strong {
+  font-size: 0.96rem;
+}
+
+.patient-notes {
+  margin: 4px 0 0;
+  font-size: 0.84rem;
+  color: var(--muted);
 }
 
 .layout {
@@ -215,6 +308,7 @@ body {
 }
 
 input[type="text"],
+input[type="number"],
 input[type="datetime-local"],
 textarea,
 select {
@@ -230,6 +324,7 @@ select {
 }
 
 input[type="text"]:focus,
+input[type="number"]:focus,
 input[type="datetime-local"]:focus,
 textarea:focus,
 select:focus {

@@ -5,7 +5,7 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const PATIENT_ID_REGEX = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 const state = {
-  patients: [],
+  patients: [], // Array of { patient_id, full_name, age, gender, notes, created_at }
   activePatientId: "",
   sortOrder: "desc",
   logsAsc: [],
@@ -16,10 +16,18 @@ const els = {
   addPatientBtn: document.getElementById("add-patient-btn"),
   addPatientForm: document.getElementById("add-patient-form"),
   newPatientInput: document.getElementById("new-patient-input"),
+  newPatientName: document.getElementById("new-patient-name"),
+  newPatientAge: document.getElementById("new-patient-age"),
+  newPatientGender: document.getElementById("new-patient-gender"),
+  newPatientNotes: document.getElementById("new-patient-notes"),
   savePatientBtn: document.getElementById("save-patient-btn"),
   cancelPatientBtn: document.getElementById("cancel-patient-btn"),
   addPatientError: document.getElementById("add-patient-error"),
   knownPatientsList: document.getElementById("known-patients"),
+  patientCodeStrip: document.getElementById("patient-code-strip"),
+  detailName: document.getElementById("detail-name"),
+  detailMeta: document.getElementById("detail-meta"),
+  detailNotes: document.getElementById("detail-notes"),
   symptomForm: document.getElementById("symptom-form"),
   patientIdInput: document.getElementById("patient-id-input"),
   descriptionInput: document.getElementById("symptom-description-input"),
@@ -134,13 +142,16 @@ function clearAddPatientError() {
 function openAddPatientPopover() {
   clearAddPatientError();
   els.newPatientInput.value = "";
+  els.newPatientName.value = "";
+  els.newPatientAge.value = "";
+  els.newPatientGender.value = "";
+  els.newPatientNotes.value = "";
   els.addPatientForm.classList.remove("hidden");
   els.newPatientInput.focus();
 }
 
 function closeAddPatientPopover() {
   clearAddPatientError();
-  els.newPatientInput.value = "";
   els.addPatientForm.classList.add("hidden");
 }
 
@@ -190,6 +201,93 @@ function extractErrorMessage(payload, statusCode) {
   return `Server returned an unexpected error (HTTP ${statusCode}).`;
 }
 
+function findPatientRecord(patientId) {
+  return state.patients.find((p) => p.patient_id === patientId) || null;
+}
+
+function renderPatientCodeStrip() {
+  els.patientCodeStrip.innerHTML = "";
+
+  if (state.patients.length === 0) {
+    const msg = document.createElement("span");
+    msg.className = "muted";
+    msg.textContent = "No patients registered yet. Click Add Patient to create one.";
+    els.patientCodeStrip.appendChild(msg);
+    return;
+  }
+
+  state.patients.forEach((patient) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `patient-chip${patient.patient_id === state.activePatientId ? " active" : ""}`;
+    btn.setAttribute("role", "listitem");
+    btn.setAttribute(
+      "aria-pressed",
+      patient.patient_id === state.activePatientId ? "true" : "false"
+    );
+
+    const codeSpan = document.createElement("span");
+    codeSpan.className = "patient-chip-code";
+    codeSpan.textContent = patient.patient_id;
+    btn.appendChild(codeSpan);
+
+    if (patient.full_name) {
+      const nameSpan = document.createElement("span");
+      nameSpan.className = "patient-chip-name";
+      nameSpan.textContent = patient.full_name;
+      btn.appendChild(nameSpan);
+    }
+
+    btn.addEventListener("click", () => {
+      clearFormFeedback();
+      loadPatientHistory(patient.patient_id);
+    });
+
+    els.patientCodeStrip.appendChild(btn);
+  });
+}
+
+function renderPatientDetails(patientId) {
+  if (!patientId) {
+    els.detailName.textContent = "No patient selected";
+    els.detailMeta.textContent = "Select or add a patient to view details.";
+    els.detailNotes.textContent = "";
+    els.detailNotes.classList.add("hidden");
+    return;
+  }
+
+  const record = findPatientRecord(patientId);
+  if (!record) {
+    els.detailName.textContent = `Patient ${patientId}`;
+    els.detailMeta.textContent = "No patient profile details recorded.";
+    els.detailNotes.textContent = "";
+    els.detailNotes.classList.add("hidden");
+    return;
+  }
+
+  els.detailName.textContent = record.full_name
+    ? `${record.full_name} (${record.patient_id})`
+    : `Patient ${record.patient_id}`;
+
+  const metaParts = [];
+  if (record.age !== null && record.age !== undefined) {
+    metaParts.push(`${record.age} yrs`);
+  }
+  if (record.gender) {
+    metaParts.push(record.gender);
+  }
+  els.detailMeta.textContent =
+    metaParts.length > 0 ? metaParts.join(" \u00b7 ") : "Age & gender not specified";
+
+  if (record.notes) {
+    els.detailNotes.textContent = record.notes;
+    els.detailNotes.classList.remove("hidden");
+  } else {
+    els.detailNotes.textContent = "";
+    els.detailNotes.classList.add("hidden");
+  }
+}
+
 function renderPatientOptions(preferredPatientId = null) {
   els.patientSelect.innerHTML = "";
   els.knownPatientsList.innerHTML = "";
@@ -200,34 +298,39 @@ function renderPatientOptions(preferredPatientId = null) {
     emptyOption.textContent = "No patients yet";
     els.patientSelect.appendChild(emptyOption);
     els.patientSelect.disabled = true;
+    renderPatientCodeStrip();
     return "";
   }
 
   els.patientSelect.disabled = false;
-  state.patients.forEach((id) => {
+  state.patients.forEach((patient) => {
     const selectOption = document.createElement("option");
-    selectOption.value = id;
-    selectOption.textContent = id;
+    selectOption.value = patient.patient_id;
+    selectOption.textContent = patient.full_name
+      ? `${patient.patient_id} \u2014 ${patient.full_name}`
+      : patient.patient_id;
     els.patientSelect.appendChild(selectOption);
 
     const listOption = document.createElement("option");
-    listOption.value = id;
+    listOption.value = patient.patient_id;
     els.knownPatientsList.appendChild(listOption);
   });
 
-  let selectedId = state.patients[0];
-  if (preferredPatientId && state.patients.includes(preferredPatientId)) {
+  const ids = state.patients.map((p) => p.patient_id);
+  let selectedId = ids[0];
+  if (preferredPatientId && ids.includes(preferredPatientId)) {
     selectedId = preferredPatientId;
-  } else if (state.activePatientId && state.patients.includes(state.activePatientId)) {
+  } else if (state.activePatientId && ids.includes(state.activePatientId)) {
     selectedId = state.activePatientId;
   }
 
   els.patientSelect.value = selectedId;
+  renderPatientCodeStrip();
   return selectedId;
 }
 
 async function refreshPatients(preferredPatientId = null) {
-  const data = await fetchJson("/api/patients");
+  const data = await fetchJson("/api/patients/details");
   state.patients = data.patients || [];
   return renderPatientOptions(preferredPatientId);
 }
@@ -237,6 +340,8 @@ function renderNoPatientSelected() {
   state.logsAsc = [];
   els.activePatientBadge.textContent = "No patient selected";
   els.patientIdInput.value = "";
+  renderPatientCodeStrip();
+  renderPatientDetails("");
   renderSummary([]);
   renderChart([]);
   renderTable();
@@ -250,12 +355,14 @@ async function loadPatientHistory(patientId) {
   }
 
   state.activePatientId = trimmed;
-  if (state.patients.includes(trimmed)) {
+  if (findPatientRecord(trimmed)) {
     els.patientSelect.value = trimmed;
   }
   els.patientIdInput.value = trimmed;
   els.activePatientBadge.textContent = `Patient: ${trimmed}`;
   els.historyError.classList.add("hidden");
+  renderPatientCodeStrip();
+  renderPatientDetails(trimmed);
 
   try {
     const data = await fetchJson(
@@ -362,7 +469,6 @@ function renderChart(logsAsc) {
 
   const yForSeverity = (sev) => pad.top + ((10 - sev) / 9) * plotH;
 
-  // Subtle high-severity threshold band (7-10)
   const severeTop = yForSeverity(10);
   const severeBottom = yForSeverity(7);
   els.chartSvg.appendChild(
@@ -375,7 +481,6 @@ function renderChart(logsAsc) {
     })
   );
 
-  // Horizontal gridlines & Y labels
   [1, 2, 4, 6, 8, 10].forEach((tick) => {
     const y = yForSeverity(tick);
     els.chartSvg.appendChild(
@@ -400,7 +505,6 @@ function renderChart(logsAsc) {
     els.chartSvg.appendChild(label);
   });
 
-  // Compute X positions proportionally by timestamp (fallback to even spacing if identical timestamps)
   const times = logsAsc.map((item) => new Date(item.timestamp).getTime());
   const minTime = Math.min(...times);
   const maxTime = Math.max(...times);
@@ -422,7 +526,6 @@ function renderChart(logsAsc) {
     };
   });
 
-  // Connect points with a line
   if (points.length > 1) {
     const pathData = points
       .map((pt, idx) => `${idx === 0 ? "M" : "L"} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
@@ -440,7 +543,6 @@ function renderChart(logsAsc) {
     );
   }
 
-  // X-axis boundary labels
   const firstLabel = createSvgElement("text", {
     x: points.length === 1 ? points[0].x : pad.left,
     y: height - 12,
@@ -463,7 +565,6 @@ function renderChart(logsAsc) {
     els.chartSvg.appendChild(lastLabel);
   }
 
-  // Interactive data points
   points.forEach((pt) => {
     const cat = severityCategory(pt.entry.severity);
     const circle = createSvgElement("circle", {
@@ -527,7 +628,7 @@ async function handleAddPatientSubmit(event) {
   }
 
   const alreadyExists = state.patients.some(
-    (existingId) => existingId.toLowerCase() === candidateId.toLowerCase()
+    (p) => p.patient_id.toLowerCase() === candidateId.toLowerCase()
   );
   if (alreadyExists) {
     showAddPatientError(`Patient ID '${candidateId}' already exists.`);
@@ -535,14 +636,31 @@ async function handleAddPatientSubmit(event) {
     return;
   }
 
+  const rawAge = els.newPatientAge.value.trim();
+  let parsedAge = null;
+  if (rawAge !== "") {
+    parsedAge = Number(rawAge);
+    if (!Number.isInteger(parsedAge) || parsedAge < 0 || parsedAge > 130) {
+      showAddPatientError("Age must be a whole number between 0 and 130.");
+      els.newPatientAge.focus();
+      return;
+    }
+  }
+
   els.savePatientBtn.disabled = true;
-  els.savePatientBtn.textContent = "Adding...";
+  els.savePatientBtn.textContent = "Saving...";
 
   try {
     const created = await fetchJson("/api/patients", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ patient_id: candidateId }),
+      body: JSON.stringify({
+        patient_id: candidateId,
+        full_name: els.newPatientName.value.trim(),
+        age: parsedAge,
+        gender: els.newPatientGender.value.trim(),
+        notes: els.newPatientNotes.value.trim(),
+      }),
     });
 
     const newId = created.patient_id;
@@ -555,7 +673,7 @@ async function handleAddPatientSubmit(event) {
     els.newPatientInput.focus();
   } finally {
     els.savePatientBtn.disabled = false;
-    els.savePatientBtn.textContent = "Add";
+    els.savePatientBtn.textContent = "Save Patient";
   }
 }
 
