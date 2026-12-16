@@ -11,6 +11,10 @@ DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "healthtrack.db"
 UTC_TIMESTAMP_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
 
 
+class DuplicatePatientError(ValueError):
+    """Raised when attempting to register a patient ID that already exists."""
+
+
 def resolve_db_path(db_path: str | Path | None = None) -> Path:
     if db_path is not None:
         return Path(db_path)
@@ -34,8 +38,16 @@ def get_connection(db_path: str | Path | None = None) -> Iterator[sqlite3.Connec
 
 
 def init_db(db_path: str | Path | None = None) -> None:
-    """Create the symptom_logs table and index if they do not exist."""
+    """Create the patients and symptom_logs tables and indexes if they do not exist."""
     with get_connection(db_path) as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS patients (
+                patient_id TEXT PRIMARY KEY,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS symptom_logs (
@@ -54,6 +66,38 @@ def init_db(db_path: str | Path | None = None) -> None:
                 ON symptom_logs (patient_id, timestamp)
             """
         )
+        # Keep existing symptom-log-only databases in sync with the patients table.
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO patients (patient_id, created_at)
+            SELECT patient_id, MIN(created_at)
+            FROM symptom_logs
+            GROUP BY patient_id
+            """
+        )
+
+
+def create_patient(
+    patient_id: str,
+    db_path: str | Path | None = None,
+) -> dict[str, str]:
+    """Register a unique patient ID and persist it to the database."""
+    created_at = datetime.now(timezone.utc).strftime(UTC_TIMESTAMP_FORMAT)
+
+    with get_connection(db_path) as conn:
+        existing = conn.execute(
+            "SELECT patient_id FROM patients WHERE LOWER(patient_id) = LOWER(?)",
+            (patient_id,),
+        ).fetchone()
+        if existing is not None:
+            raise DuplicatePatientError(f"Patient ID '{patient_id}' already exists.")
+
+        conn.execute(
+            "INSERT INTO patients (patient_id, created_at) VALUES (?, ?)",
+            (patient_id, created_at),
+        )
+
+    return {"patient_id": patient_id, "created_at": created_at}
 
 
 def insert_symptom_log(
@@ -68,6 +112,10 @@ def insert_symptom_log(
     created_at = datetime.now(timezone.utc).strftime(UTC_TIMESTAMP_FORMAT)
 
     with get_connection(db_path) as conn:
+        conn.execute(
+            "INSERT OR IGNORE INTO patients (patient_id, created_at) VALUES (?, ?)",
+            (patient_id, created_at),
+        )
         cursor = conn.execute(
             """
             INSERT INTO symptom_logs (patient_id, symptom_description, severity, timestamp, created_at)
@@ -106,9 +154,9 @@ def get_symptom_logs_for_patient(
 
 
 def list_patient_ids(db_path: str | Path | None = None) -> list[str]:
-    """Return distinct patient IDs that have at least one logged symptom."""
+    """Return all registered patient IDs sorted alphabetically."""
     with get_connection(db_path) as conn:
         rows = conn.execute(
-            "SELECT DISTINCT patient_id FROM symptom_logs ORDER BY patient_id ASC"
+            "SELECT patient_id FROM patients ORDER BY patient_id ASC"
         ).fetchall()
     return [row["patient_id"] for row in rows]

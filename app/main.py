@@ -10,6 +10,8 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.db import (
+    DuplicatePatientError,
+    create_patient,
     get_symptom_logs_for_patient,
     init_db,
     insert_symptom_log,
@@ -17,6 +19,8 @@ from app.db import (
     resolve_db_path,
 )
 from app.schemas import (
+    PatientCreate,
+    PatientRecord,
     PatientSymptomResponse,
     SymptomCreate,
     SymptomLog,
@@ -64,6 +68,21 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
     @application.get("/api/patients", tags=["patients"])
     def get_patients() -> dict[str, list[str]]:
         return {"patients": list_patient_ids(db_path=resolved_db)}
+
+    @application.post(
+        "/api/patients",
+        response_model=PatientRecord,
+        status_code=status.HTTP_201_CREATED,
+        tags=["patients"],
+    )
+    def register_patient(payload: PatientCreate) -> dict[str, str]:
+        try:
+            return create_patient(patient_id=payload.patient_id, db_path=resolved_db)
+        except DuplicatePatientError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=str(exc),
+            ) from exc
 
     @application.get(
         "/api/patients/{patient_id}/symptoms",

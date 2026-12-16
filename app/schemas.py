@@ -83,6 +83,20 @@ class SymptomCreate(BaseModel):
         return dt.astimezone(timezone.utc)
 
 
+class PatientCreate(BaseModel):
+    patient_id: str = Field(..., description="Unique identifier for the patient.")
+
+    @field_validator("patient_id")
+    @classmethod
+    def check_patient_id(cls, value: str) -> str:
+        return validate_patient_id_value(value)
+
+
+class PatientRecord(BaseModel):
+    patient_id: str
+    created_at: str
+
+
 class SymptomLog(BaseModel):
     id: int
     patient_id: str
