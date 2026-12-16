@@ -44,10 +44,29 @@ def init_db(db_path: str | Path | None = None) -> None:
             """
             CREATE TABLE IF NOT EXISTS patients (
                 patient_id TEXT PRIMARY KEY,
+                full_name TEXT NOT NULL DEFAULT '',
+                age INTEGER,
+                gender TEXT NOT NULL DEFAULT '',
+                notes TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL
             )
             """
         )
+        # Migrate older databases that only stored patient_id and created_at.
+        existing_cols = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(patients)").fetchall()
+        }
+        migrations = {
+            "full_name": "TEXT NOT NULL DEFAULT ''",
+            "age": "INTEGER",
+            "gender": "TEXT NOT NULL DEFAULT ''",
+            "notes": "TEXT NOT NULL DEFAULT ''",
+        }
+        for col_name, col_def in migrations.items():
+            if col_name not in existing_cols:
+                conn.execute(f"ALTER TABLE patients ADD COLUMN {col_name} {col_def}")
+
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS symptom_logs (
@@ -79,9 +98,13 @@ def init_db(db_path: str | Path | None = None) -> None:
 
 def create_patient(
     patient_id: str,
+    full_name: str = "",
+    age: int | None = None,
+    gender: str = "",
+    notes: str = "",
     db_path: str | Path | None = None,
-) -> dict[str, str]:
-    """Register a unique patient ID and persist it to the database."""
+) -> dict:
+    """Register a unique patient with optional details and persist to SQLite."""
     created_at = datetime.now(timezone.utc).strftime(UTC_TIMESTAMP_FORMAT)
 
     with get_connection(db_path) as conn:
@@ -93,11 +116,92 @@ def create_patient(
             raise DuplicatePatientError(f"Patient ID '{patient_id}' already exists.")
 
         conn.execute(
-            "INSERT INTO patients (patient_id, created_at) VALUES (?, ?)",
-            (patient_id, created_at),
+            """
+            INSERT INTO patients (patient_id, full_name, age, gender, notes, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (patient_id, full_name, age, gender, notes, created_at),
         )
+        row = conn.execute(
+            """
+            SELECT patient_id, full_name, age, gender, notes, created_at
+            FROM patients
+            WHERE patient_id = ?
+            """,
+            (patient_id,),
+        ).fetchone()
 
-    return {"patient_id": patient_id, "created_at": created_at}
+    return dict(row)
+
+
+def upsert_patient_details(
+    patient_id: str,
+    full_name: str = "",
+    age: int | None = None,
+    gender: str = "",
+    notes: str = "",
+    db_path: str | Path | None = None,
+) -> dict:
+    """Create a patient or fill missing details on an existing patient record."""
+    created_at = datetime.now(timezone.utc).strftime(UTC_TIMESTAMP_FORMAT)
+    with get_connection(db_path) as conn:
+        existing = conn.execute(
+            "SELECT patient_id, full_name FROM patients WHERE patient_id = ?",
+            (patient_id,),
+        ).fetchone()
+        if existing is None:
+            conn.execute(
+                """
+                INSERT INTO patients (patient_id, full_name, age, gender, notes, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (patient_id, full_name, age, gender, notes, created_at),
+            )
+        elif not existing["full_name"]:
+            conn.execute(
+                """
+                UPDATE patients
+                SET full_name = ?, age = ?, gender = ?, notes = ?
+                WHERE patient_id = ?
+                """,
+                (full_name, age, gender, notes, patient_id),
+            )
+        row = conn.execute(
+            """
+            SELECT patient_id, full_name, age, gender, notes, created_at
+            FROM patients
+            WHERE patient_id = ?
+            """,
+            (patient_id,),
+        ).fetchone()
+    return dict(row)
+
+
+def get_patient(patient_id: str, db_path: str | Path | None = None) -> dict | None:
+    """Fetch a single patient's details by ID."""
+    with get_connection(db_path) as conn:
+        row = conn.execute(
+            """
+            SELECT patient_id, full_name, age, gender, notes, created_at
+            FROM patients
+            WHERE patient_id = ?
+            """,
+            (patient_id,),
+        ).fetchone()
+    return dict(row) if row is not None else None
+
+
+def list_patients_with_details(db_path: str | Path | None = None) -> list[dict]:
+    """Return all registered patients with their details sorted by patient_id."""
+    with get_connection(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT patient_id, full_name, age, gender, notes, created_at
+            FROM patients
+            ORDER BY patient_id ASC
+            """
+        ).fetchall()
+    return [dict(row) for row in rows]
 
 
 def insert_symptom_log(

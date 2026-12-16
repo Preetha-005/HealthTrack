@@ -12,14 +12,17 @@ from fastapi.staticfiles import StaticFiles
 from app.db import (
     DuplicatePatientError,
     create_patient,
+    get_patient,
     get_symptom_logs_for_patient,
     init_db,
     insert_symptom_log,
     list_patient_ids,
+    list_patients_with_details,
     resolve_db_path,
 )
 from app.schemas import (
     PatientCreate,
+    PatientDetailsListResponse,
     PatientRecord,
     PatientSymptomResponse,
     SymptomCreate,
@@ -69,15 +72,52 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
     def get_patients() -> dict[str, list[str]]:
         return {"patients": list_patient_ids(db_path=resolved_db)}
 
+    @application.get(
+        "/api/patients/details",
+        response_model=PatientDetailsListResponse,
+        tags=["patients"],
+    )
+    def get_patients_with_details() -> dict[str, list[dict]]:
+        return {"patients": list_patients_with_details(db_path=resolved_db)}
+
+    @application.get(
+        "/api/patients/{patient_id}",
+        response_model=PatientRecord,
+        tags=["patients"],
+    )
+    def get_single_patient(patient_id: str) -> dict:
+        try:
+            cleaned_patient_id = validate_patient_id_value(patient_id)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=str(exc),
+            ) from exc
+
+        record = get_patient(cleaned_patient_id, db_path=resolved_db)
+        if record is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Patient '{cleaned_patient_id}' not found.",
+            )
+        return record
+
     @application.post(
         "/api/patients",
         response_model=PatientRecord,
         status_code=status.HTTP_201_CREATED,
         tags=["patients"],
     )
-    def register_patient(payload: PatientCreate) -> dict[str, str]:
+    def register_patient(payload: PatientCreate) -> dict:
         try:
-            return create_patient(patient_id=payload.patient_id, db_path=resolved_db)
+            return create_patient(
+                patient_id=payload.patient_id,
+                full_name=payload.full_name,
+                age=payload.age,
+                gender=payload.gender,
+                notes=payload.notes,
+                db_path=resolved_db,
+            )
         except DuplicatePatientError as exc:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -121,7 +161,10 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
 
         @application.get("/", include_in_schema=False)
         def serve_index() -> FileResponse:
-            return FileResponse(STATIC_DIR / "index.html")
+            return FileResponse(
+                STATIC_DIR / "index.html",
+                headers={"Cache-Control": "no-store"},
+            )
 
     return application
 

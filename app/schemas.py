@@ -85,16 +85,42 @@ class SymptomCreate(BaseModel):
 
 class PatientCreate(BaseModel):
     patient_id: str = Field(..., description="Unique identifier for the patient.")
+    full_name: str = Field(default="", max_length=120, description="Patient's full name.")
+    age: Optional[int] = Field(default=None, ge=0, le=130, description="Patient age in years.")
+    gender: str = Field(default="", max_length=40, description="Patient gender.")
+    notes: str = Field(default="", max_length=500, description="Brief clinical notes.")
 
     @field_validator("patient_id")
     @classmethod
     def check_patient_id(cls, value: str) -> str:
         return validate_patient_id_value(value)
 
+    @field_validator("full_name", "gender", "notes")
+    @classmethod
+    def strip_text_fields(cls, value: str) -> str:
+        return value.strip()
+
+    @field_validator("age", mode="before")
+    @classmethod
+    def check_age_is_integer(cls, value: object) -> Optional[int]:
+        if value is None or value == "":
+            return None
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError("Age must be a whole number between 0 and 130.")
+        return value
+
 
 class PatientRecord(BaseModel):
     patient_id: str
+    full_name: str = ""
+    age: Optional[int] = None
+    gender: str = ""
+    notes: str = ""
     created_at: str
+
+
+class PatientDetailsListResponse(BaseModel):
+    patients: list[PatientRecord]
 
 
 class SymptomLog(BaseModel):

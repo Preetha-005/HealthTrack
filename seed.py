@@ -1,15 +1,53 @@
-"""Populate the local SQLite database with sample symptom logs for demo purposes."""
+"""Populate the local SQLite database with sample patients and symptom logs."""
 
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from app.db import get_symptom_logs_for_patient, init_db, insert_symptom_log
+from app.db import (
+    get_symptom_logs_for_patient,
+    init_db,
+    insert_symptom_log,
+    upsert_patient_details,
+)
 
 
 def seed() -> None:
     init_db()
     now = datetime.now(timezone.utc)
+
+    sample_patients = [
+        (
+            "P-101",
+            "Elena Vance",
+            34,
+            "Female",
+            "History of tension headaches and episodic migraines.",
+        ),
+        (
+            "P-102",
+            "Marcus Reid",
+            52,
+            "Male",
+            "Monitoring seasonal cough and mild shortness of breath.",
+        ),
+        (
+            "P-103",
+            "Priya Nair",
+            28,
+            "Female",
+            "New intake patient — baseline symptom monitoring.",
+        ),
+    ]
+
+    for patient_id, full_name, age, gender, notes in sample_patients:
+        upsert_patient_details(
+            patient_id=patient_id,
+            full_name=full_name,
+            age=age,
+            gender=gender,
+            notes=notes,
+        )
 
     sample_logs = [
         ("P-101", "Mild tension headache after screen use", 3, now - timedelta(days=5, hours=3)),
@@ -38,7 +76,9 @@ def seed() -> None:
         )
         inserted += 1
 
-    print(f"Seed complete. Inserted {inserted} sample symptom logs.")
+    print(
+        f"Seed complete. Ensured {len(sample_patients)} patient profiles and inserted {inserted} sample symptom logs."
+    )
 
 
 if __name__ == "__main__":
