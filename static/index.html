@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HealthTrack — Patient Symptom Tracker</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12h4l3-7 4 14 3-7h4"></path>
+          </svg>
+        </div>
+        <div>
+          <h1>HealthTrack</h1>
+          <p class="subtitle">Patient Symptom Log &amp; Severity Overview</p>
+        </div>
+      </div>
+
+      <form id="patient-lookup-form" class="patient-switcher" novalidate>
+        <label for="active-patient-input">Active Patient ID</label>
+        <div class="switcher-controls">
+          <input
+            id="active-patient-input"
+            type="text"
+            list="known-patients"
+            placeholder="e.g. P-101"
+            maxlength="64"
+            autocomplete="off"
+            required
+          >
+          <datalist id="known-patients"></datalist>
+          <button type="submit" class="btn btn-secondary">Load Logs</button>
+        </div>
+      </form>
+    </div>
+  </header>
+
+  <main class="container layout">
+    <section class="card form-card" aria-labelledby="log-form-heading">
+      <div class="card-header">
+        <h2 id="log-form-heading">Log a Symptom</h2>
+        <p class="muted">Record what you are experiencing to share with your care team.</p>
+      </div>
+
+      <form id="symptom-form" novalidate>
+        <div class="field">
+          <label for="patient-id-input">Patient ID</label>
+          <input
+            id="patient-id-input"
+            name="patient_id"
+            type="text"
+            list="known-patients"
+            placeholder="e.g. P-101"
+            maxlength="64"
+            autocomplete="off"
+            required
+          >
+          <p class="hint">Letters, numbers, dots, hyphens, or underscores.</p>
+        </div>
+
+        <div class="field">
+          <div class="label-row">
+            <label for="symptom-description-input">Symptom Description</label>
+            <span id="description-counter" class="char-counter">0 / 500</span>
+          </div>
+          <textarea
+            id="symptom-description-input"
+            name="symptom_description"
+            rows="3"
+            maxlength="500"
+            placeholder="e.g. Tightness in chest after climbing stairs, lasted 15 minutes"
+            required
+          ></textarea>
+        </div>
+
+        <div class="field">
+          <div class="label-row">
+            <label for="severity-input">Severity (1–10)</label>
+            <span id="severity-badge" class="severity-pill severity-moderate">5 / 10 &middot; Moderate</span>
+          </div>
+          <input
+            id="severity-input"
+            name="severity"
+            type="range"
+            min="1"
+            max="10"
+            step="1"
+            value="5"
+          >
+          <div class="scale-labels" aria-hidden="true">
+            <span>1 Mild</span>
+            <span>5 Moderate</span>
+            <span>10 Severe</span>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="label-row">
+            <label for="timestamp-input">Date &amp; Time</label>
+            <button type="button" id="reset-time-btn" class="link-btn">Set to now</button>
+          </div>
+          <input id="timestamp-input" name="timestamp" type="datetime-local">
+          <p class="hint">Leave blank or adjust to backdate an earlier symptom.</p>
+        </div>
+
+        <div id="form-feedback" class="alert hidden" role="alert" aria-live="polite"></div>
+
+        <button id="submit-btn" type="submit" class="btn btn-primary btn-block">
+          Save Symptom Entry
+        </button>
+      </form>
+    </section>
+
+    <div class="main-column">
+      <section class="summary-grid" aria-label="Patient summary">
+        <div class="stat-card">
+          <span class="stat-label">Logged Entries</span>
+          <strong id="stat-count" class="stat-value">0</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Average Severity</span>
+          <strong id="stat-avg" class="stat-value">&mdash;</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Latest Severity</span>
+          <strong id="stat-latest" class="stat-value">&mdash;</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Peak Severity</span>
+          <strong id="stat-peak" class="stat-value">&mdash;</strong>
+        </div>
+      </section>
+
+      <div id="history-error" class="alert alert-error hidden" role="alert">
+        <span id="history-error-text">Unable to load symptom history.</span>
+        <button id="retry-load-btn" type="button" class="btn btn-small">Retry</button>
+      </div>
+
+      <section class="card" aria-labelledby="chart-heading">
+        <div class="card-header card-header-inline">
+          <div>
+            <h2 id="chart-heading">Severity Trend Over Time</h2>
+            <p id="chart-subtitle" class="muted">Chronological severity scores (1 = mild, 10 = severe)</p>
+          </div>
+          <span id="active-patient-badge" class="patient-tag">No patient selected</span>
+        </div>
+
+        <div id="chart-container" class="chart-wrapper">
+          <p id="chart-empty" class="empty-state">Select or log a patient to view severity trends.</p>
+          <svg id="severity-chart" class="hidden" viewBox="0 0 680 260" role="img" aria-label="Line chart of symptom severity over time"></svg>
+          <div id="chart-tooltip" class="chart-tooltip hidden" role="status"></div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="table-heading">
+        <div class="card-header card-header-inline">
+          <div>
+            <h2 id="table-heading">Symptom Log History</h2>
+            <p class="muted">All recorded entries for the selected patient</p>
+          </div>
+          <div class="table-controls">
+            <label for="sort-select" class="sr-only">Sort order</label>
+            <select id="sort-select" aria-label="Sort symptom history">
+              <option value="desc">Newest first</option>
+              <option value="asc">Oldest first</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="table-empty" class="empty-state">
+          No symptom logs found for this patient yet.
+        </div>
+
+        <div id="table-wrapper" class="table-wrapper hidden">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Date &amp; Time</th>
+                <th scope="col">Symptom Description</th>
+                <th scope="col">Severity</th>
+              </tr>
+            </thead>
+            <tbody id="symptom-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
