@@ -1,12 +1,13 @@
 :root {
-  --bg: #f5f7f9;
+  --bg: #f6f8fb;
   --surface: #ffffff;
-  --border: #dfe5ec;
+  --border: #dce3ec;
   --text: #1b2430;
   --muted: #5c6978;
-  --accent: #0f766e;
-  --accent-hover: #0d625b;
-  --accent-soft: #e6f4f2;
+  --accent: #03396C;
+  --accent-hover: #02294F;
+  --accent-soft: #EAF2F8;
+  --accent-ring: rgba(3, 57, 108, 0.16);
   --mild-bg: #e8f5ee;
   --mild-text: #166534;
   --mod-bg: #fef3c7;
@@ -16,9 +17,9 @@
   --error-bg: #fef2f2;
   --error-border: #fecaca;
   --error-text: #991b1b;
-  --success-bg: #ecfdf5;
-  --success-border: #a7f3d0;
-  --success-text: #065f46;
+  --success-bg: #EAF2F8;
+  --success-border: #b8d3ea;
+  --success-text: #03396C;
   --radius: 10px;
 }
 
@@ -104,7 +105,7 @@ body {
 }
 
 .switcher-controls select {
-  min-width: 170px;
+  min-width: 190px;
   width: auto;
 }
 
@@ -118,7 +119,7 @@ body {
   border-radius: var(--radius);
   padding: 14px;
   box-shadow: 0 12px 28px rgba(15, 23, 42, 0.12);
-  z-index: 20;
+  z-index: 25;
 }
 
 .popover-header {
@@ -141,7 +142,7 @@ body {
 
 .popover-grid {
   display: grid;
-  grid-template-columns: 110px 1fr;
+  grid-template-columns: 105px 1fr;
   gap: 8px;
 }
 
@@ -158,85 +159,13 @@ body {
   color: var(--error-text);
 }
 
-.patient-directory-card {
-  padding: 14px 18px;
-}
-
-.directory-header {
-  margin-bottom: 10px;
-}
-
-.directory-label {
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-}
-
-.patient-code-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.patient-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 11px;
-  border-radius: 999px;
-  border: 1px solid #cbd5e1;
-  background: #f8fafc;
-  color: var(--text);
-  font-size: 0.84rem;
-  font-family: inherit;
-  cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-}
-
-.patient-chip:hover {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.patient-chip.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #ffffff;
-}
-
-.patient-chip-code {
+.readonly-input,
+input.readonly-input {
+  background-color: var(--accent-soft);
+  color: var(--accent);
   font-weight: 700;
-}
-
-.patient-chip-name {
-  opacity: 0.85;
-  font-size: 0.8rem;
-}
-
-.patient-details-bar {
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
-
-.patient-details-main {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.patient-details-main strong {
-  font-size: 0.96rem;
-}
-
-.patient-notes {
-  margin: 4px 0 0;
-  font-size: 0.84rem;
-  color: var(--muted);
+  border-color: #c5d9eb;
+  cursor: not-allowed;
 }
 
 .layout {
@@ -330,7 +259,7 @@ textarea:focus,
 select:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.14);
+  box-shadow: 0 0 0 3px var(--accent-ring);
 }
 
 textarea {
@@ -359,6 +288,99 @@ input[type="range"] {
   color: var(--muted);
 }
 
+/* Searchable patient combobox */
+.combobox {
+  position: relative;
+}
+
+.combobox-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.combobox-input-wrap input {
+  padding-right: 34px;
+}
+
+.combobox-toggle {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: none;
+  border-radius: 5px;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.combobox-toggle:hover {
+  background: var(--accent-soft);
+}
+
+.combobox-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  z-index: 30;
+}
+
+.combobox-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.88rem;
+}
+
+.combobox-option:hover,
+.combobox-option.highlighted {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.combobox-option.selected {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.combobox-option-id {
+  font-weight: 700;
+}
+
+.combobox-option-name {
+  font-size: 0.83rem;
+  opacity: 0.88;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.combobox-empty {
+  padding: 10px 12px;
+  font-size: 0.84rem;
+  color: var(--muted);
+  text-align: center;
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
@@ -371,6 +393,11 @@ input[type="range"] {
   border: 1px solid transparent;
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-ring);
 }
 
 .btn:disabled {
@@ -389,12 +416,13 @@ input[type="range"] {
 
 .btn-secondary {
   background: #f8fafc;
-  color: var(--text);
+  color: var(--accent);
   border-color: #cbd5e1;
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background: #eef2f6;
+  background: var(--accent-soft);
+  border-color: var(--accent);
 }
 
 .btn-small {
@@ -420,6 +448,7 @@ input[type="range"] {
 }
 
 .link-btn:hover {
+  color: var(--accent-hover);
   text-decoration: underline;
 }
 
@@ -444,6 +473,100 @@ input[type="range"] {
   background: var(--success-bg);
   border: 1px solid var(--success-border);
   color: var(--success-text);
+}
+
+.patient-directory-card {
+  padding: 14px 18px;
+}
+
+.directory-header {
+  margin-bottom: 10px;
+}
+
+.directory-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.patient-code-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.patient-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: var(--text);
+  font-size: 0.84rem;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.patient-chip:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.patient-chip:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.patient-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.patient-chip.active:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: #ffffff;
+}
+
+.patient-chip-code {
+  font-weight: 700;
+}
+
+.patient-chip-name {
+  opacity: 0.85;
+  font-size: 0.8rem;
+}
+
+.patient-details-bar {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.patient-details-main {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.patient-details-main strong {
+  font-size: 0.96rem;
+  color: var(--accent);
+}
+
+.patient-notes {
+  margin: 4px 0 0;
+  font-size: 0.84rem;
+  color: var(--muted);
 }
 
 .summary-grid {

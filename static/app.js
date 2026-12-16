@@ -2,13 +2,15 @@
 
 const REQUEST_TIMEOUT_MS = 8000;
 const SVG_NS = "http://www.w3.org/2000/svg";
-const PATIENT_ID_REGEX = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const ALLOWED_GENDERS = new Set(["", "Male", "Female", "Prefer not to say"]);
 
 const state = {
   patients: [], // Array of { patient_id, full_name, age, gender, notes, created_at }
   activePatientId: "",
   sortOrder: "desc",
   logsAsc: [],
+  comboboxOpen: false,
+  comboboxHighlightIndex: -1,
 };
 
 const els = {
@@ -23,13 +25,15 @@ const els = {
   savePatientBtn: document.getElementById("save-patient-btn"),
   cancelPatientBtn: document.getElementById("cancel-patient-btn"),
   addPatientError: document.getElementById("add-patient-error"),
-  knownPatientsList: document.getElementById("known-patients"),
   patientCodeStrip: document.getElementById("patient-code-strip"),
   detailName: document.getElementById("detail-name"),
   detailMeta: document.getElementById("detail-meta"),
   detailNotes: document.getElementById("detail-notes"),
   symptomForm: document.getElementById("symptom-form"),
+  patientCombobox: document.getElementById("patient-combobox"),
   patientIdInput: document.getElementById("patient-id-input"),
+  patientComboboxToggle: document.getElementById("patient-combobox-toggle"),
+  patientComboboxList: document.getElementById("patient-combobox-list"),
   descriptionInput: document.getElementById("symptom-description-input"),
   descriptionCounter: document.getElementById("description-counter"),
   severityInput: document.getElementById("severity-input"),
@@ -108,17 +112,6 @@ function formatShortDate(isoString) {
   }).format(parsed);
 }
 
-function validatePatientIdInput(rawValue) {
-  const trimmed = rawValue.trim();
-  if (!trimmed) {
-    return "Patient ID cannot be empty.";
-  }
-  if (!PATIENT_ID_REGEX.test(trimmed)) {
-    return "Patient ID must be 1-64 characters using letters, numbers, dots, hyphens, or underscores.";
-  }
-  return null;
-}
-
 function showFormFeedback(message, type) {
   els.formFeedback.textContent = message;
   els.formFeedback.className = `alert ${type === "error" ? "alert-error" : "alert-success"}`;
@@ -139,15 +132,23 @@ function clearAddPatientError() {
   els.addPatientError.classList.add("hidden");
 }
 
-function openAddPatientPopover() {
+async function openAddPatientPopover() {
   clearAddPatientError();
-  els.newPatientInput.value = "";
   els.newPatientName.value = "";
   els.newPatientAge.value = "";
   els.newPatientGender.value = "";
   els.newPatientNotes.value = "";
+  els.newPatientInput.value = "Loading...";
   els.addPatientForm.classList.remove("hidden");
-  els.newPatientInput.focus();
+  els.newPatientName.focus();
+
+  try {
+    const data = await fetchJson("/api/patients/next-id");
+    els.newPatientInput.value = data.next_patient_id;
+  } catch (err) {
+    els.newPatientInput.value = "Auto";
+    showAddPatientError(err.message);
+  }
 }
 
 function closeAddPatientPopover() {
@@ -203,6 +204,124 @@ function extractErrorMessage(payload, statusCode) {
 
 function findPatientRecord(patientId) {
   return state.patients.find((p) => p.patient_id === patientId) || null;
+}
+
+function formatPatientInputLabel(patient) {
+  return patient.full_name
+    ? `${patient.patient_id} \u2014 ${patient.full_name}`
+    : patient.patient_id;
+}
+
+function resolveRegisteredPatient(rawInput) {
+  const query = rawInput.trim().toLowerCase();
+  if (!query) {
+    return null;
+  }
+  return (
+    state.patients.find(
+      (p) =>
+        p.patient_id.toLowerCase() === query ||
+        formatPatientInputLabel(p).toLowerCase() === query
+    ) || null
+  );
+}
+
+function getFilteredPatients(filterText) {
+  const query = filterText.trim().toLowerCase();
+  if (!query) {
+    return state.patients;
+  }
+  // If the input already matches the active formatted display label, show all options on open.
+  const exactActive = resolveRegisteredPatient(filterText);
+  if (exactActive && exactActive.patient_id === state.activePatientId) {
+    return state.patients;
+  }
+  return state.patients.filter(
+    (p) =>
+      p.patient_id.toLowerCase().includes(query) ||
+      (p.full_name && p.full_name.toLowerCase().includes(query)) ||
+      formatPatientInputLabel(p).toLowerCase().includes(query)
+  );
+}
+
+function renderComboboxList(filterText = "") {
+  const matches = getFilteredPatients(filterText);
+  els.patientComboboxList.innerHTML = "";
+
+  if (state.patients.length === 0) {
+    const emptyLi = document.createElement("li");
+    emptyLi.className = "combobox-empty";
+    emptyLi.textContent = "No registered patients. Click Add Patient above.";
+    els.patientComboboxList.appendChild(emptyLi);
+    state.comboboxHighlightIndex = -1;
+    return;
+  }
+
+  if (matches.length === 0) {
+    const emptyLi = document.createElement("li");
+    emptyLi.className = "combobox-empty";
+    emptyLi.textContent = "No matching registered patient found.";
+    els.patientComboboxList.appendChild(emptyLi);
+    state.comboboxHighlightIndex = -1;
+    return;
+  }
+
+  if (state.comboboxHighlightIndex >= matches.length) {
+    state.comboboxHighlightIndex = matches.length - 1;
+  }
+
+  matches.forEach((patient, index) => {
+    const li = document.createElement("li");
+    li.setAttribute("role", "option");
+    li.dataset.patientId = patient.patient_id;
+
+    const isSelected = patient.patient_id === state.activePatientId;
+    const isHighlighted = index === state.comboboxHighlightIndex;
+    li.className = `combobox-option${isSelected ? " selected" : ""}${
+      isHighlighted ? " highlighted" : ""
+    }`;
+    li.setAttribute("aria-selected", isSelected ? "true" : "false");
+
+    const idSpan = document.createElement("span");
+    idSpan.className = "combobox-option-id";
+    idSpan.textContent = patient.patient_id;
+
+    const nameSpan = document.createElement("span");
+    nameSpan.className = "combobox-option-name";
+    nameSpan.textContent = patient.full_name || "Unnamed patient";
+
+    li.appendChild(idSpan);
+    li.appendChild(nameSpan);
+
+    li.addEventListener("mousedown", (event) => {
+      // Select before input blur fires so clicks register reliably.
+      event.preventDefault();
+      selectRegisteredPatient(patient.patient_id);
+    });
+
+    els.patientComboboxList.appendChild(li);
+  });
+}
+
+function openCombobox(showAll = false) {
+  state.comboboxOpen = true;
+  state.comboboxHighlightIndex = -1;
+  renderComboboxList(showAll ? "" : els.patientIdInput.value);
+  els.patientComboboxList.classList.remove("hidden");
+  els.patientIdInput.setAttribute("aria-expanded", "true");
+}
+
+function closeCombobox() {
+  state.comboboxOpen = false;
+  state.comboboxHighlightIndex = -1;
+  els.patientComboboxList.classList.add("hidden");
+  els.patientIdInput.setAttribute("aria-expanded", "false");
+}
+
+function selectRegisteredPatient(patientId) {
+  closeCombobox();
+  clearFormFeedback();
+  loadPatientHistory(patientId);
 }
 
 function renderPatientCodeStrip() {
@@ -290,7 +409,6 @@ function renderPatientDetails(patientId) {
 
 function renderPatientOptions(preferredPatientId = null) {
   els.patientSelect.innerHTML = "";
-  els.knownPatientsList.innerHTML = "";
 
   if (state.patients.length === 0) {
     const emptyOption = document.createElement("option");
@@ -306,14 +424,8 @@ function renderPatientOptions(preferredPatientId = null) {
   state.patients.forEach((patient) => {
     const selectOption = document.createElement("option");
     selectOption.value = patient.patient_id;
-    selectOption.textContent = patient.full_name
-      ? `${patient.patient_id} \u2014 ${patient.full_name}`
-      : patient.patient_id;
+    selectOption.textContent = formatPatientInputLabel(patient);
     els.patientSelect.appendChild(selectOption);
-
-    const listOption = document.createElement("option");
-    listOption.value = patient.patient_id;
-    els.knownPatientsList.appendChild(listOption);
   });
 
   const ids = state.patients.map((p) => p.patient_id);
@@ -354,11 +466,14 @@ async function loadPatientHistory(patientId) {
     return;
   }
 
+  const record = findPatientRecord(trimmed);
   state.activePatientId = trimmed;
-  if (findPatientRecord(trimmed)) {
+  if (record) {
     els.patientSelect.value = trimmed;
+    els.patientIdInput.value = formatPatientInputLabel(record);
+  } else {
+    els.patientIdInput.value = trimmed;
   }
-  els.patientIdInput.value = trimmed;
   els.activePatientBadge.textContent = `Patient: ${trimmed}`;
   els.historyError.classList.add("hidden");
   renderPatientCodeStrip();
@@ -404,7 +519,7 @@ function renderTable() {
   if (rows.length === 0) {
     els.tableEmpty.textContent = state.activePatientId
       ? `No symptom records for ${state.activePatientId} yet. Log a symptom on the left to get started.`
-      : "No patient selected. Click Add Patient above or enter a Patient ID in the form.";
+      : "No patient selected. Click Add Patient above to register a patient.";
     els.tableEmpty.classList.remove("hidden");
     els.tableWrapper.classList.add("hidden");
     return;
@@ -535,7 +650,7 @@ function renderChart(logsAsc) {
       createSvgElement("path", {
         d: pathData,
         fill: "none",
-        stroke: "#0f766e",
+        stroke: "#03396C",
         "stroke-width": 2.5,
         "stroke-linejoin": "round",
         "stroke-linecap": "round",
@@ -619,23 +734,6 @@ async function handleAddPatientSubmit(event) {
   event.preventDefault();
   clearAddPatientError();
 
-  const candidateId = els.newPatientInput.value.trim();
-  const formatError = validatePatientIdInput(candidateId);
-  if (formatError) {
-    showAddPatientError(formatError);
-    els.newPatientInput.focus();
-    return;
-  }
-
-  const alreadyExists = state.patients.some(
-    (p) => p.patient_id.toLowerCase() === candidateId.toLowerCase()
-  );
-  if (alreadyExists) {
-    showAddPatientError(`Patient ID '${candidateId}' already exists.`);
-    els.newPatientInput.focus();
-    return;
-  }
-
   const rawAge = els.newPatientAge.value.trim();
   let parsedAge = null;
   if (rawAge !== "") {
@@ -647,18 +745,25 @@ async function handleAddPatientSubmit(event) {
     }
   }
 
+  const gender = els.newPatientGender.value.trim();
+  if (!ALLOWED_GENDERS.has(gender)) {
+    showAddPatientError("Gender must be Male, Female, or Prefer not to say.");
+    els.newPatientGender.focus();
+    return;
+  }
+
   els.savePatientBtn.disabled = true;
   els.savePatientBtn.textContent = "Saving...";
 
   try {
+    // Omit patient_id so the backend atomically generates the next sequential ID (P001, P002, ...).
     const created = await fetchJson("/api/patients", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        patient_id: candidateId,
         full_name: els.newPatientName.value.trim(),
         age: parsedAge,
-        gender: els.newPatientGender.value.trim(),
+        gender,
         notes: els.newPatientNotes.value.trim(),
       }),
     });
@@ -667,10 +772,12 @@ async function handleAddPatientSubmit(event) {
     closeAddPatientPopover();
     await refreshPatients(newId);
     await loadPatientHistory(newId);
-    showFormFeedback(`Patient ${newId} added and selected.`, "success");
+    showFormFeedback(
+      `Patient ${formatPatientInputLabel(created)} registered and selected.`,
+      "success"
+    );
   } catch (err) {
     showAddPatientError(err.message);
-    els.newPatientInput.focus();
   } finally {
     els.savePatientBtn.disabled = false;
     els.savePatientBtn.textContent = "Save Patient";
@@ -681,17 +788,21 @@ async function handleSymptomSubmit(event) {
   event.preventDefault();
   clearFormFeedback();
 
-  const patientId = els.patientIdInput.value.trim();
-  const description = els.descriptionInput.value.trim();
-  const severity = Number(els.severityInput.value);
-  const rawTimestamp = els.timestampInput.value;
-
-  const patientError = validatePatientIdInput(patientId);
-  if (patientError) {
-    showFormFeedback(patientError, "error");
+  const matchedPatient = resolveRegisteredPatient(els.patientIdInput.value);
+  if (!matchedPatient) {
+    showFormFeedback(
+      "Please select a registered patient from the dropdown (or click Add Patient to register a new one).",
+      "error"
+    );
+    openCombobox(true);
     els.patientIdInput.focus();
     return;
   }
+
+  const patientId = matchedPatient.patient_id;
+  const description = els.descriptionInput.value.trim();
+  const severity = Number(els.severityInput.value);
+  const rawTimestamp = els.timestampInput.value;
 
   if (!description) {
     showFormFeedback("Please enter a symptom description before saving.", "error");
@@ -732,7 +843,7 @@ async function handleSymptomSubmit(event) {
     els.descriptionInput.value = "";
     els.descriptionCounter.textContent = "0 / 500";
     els.timestampInput.value = toLocalDateTimeInputValue(new Date());
-    showFormFeedback(`Symptom saved for ${patientId}.`, "success");
+    showFormFeedback(`Symptom saved for ${formatPatientInputLabel(matchedPatient)}.`, "success");
 
     await refreshPatients(patientId);
     await loadPatientHistory(patientId);
@@ -758,6 +869,82 @@ async function bootstrapPatients() {
     els.historyErrorText.textContent = err.message;
     els.historyError.classList.remove("hidden");
   }
+}
+
+function setupComboboxEvents() {
+  els.patientIdInput.addEventListener("focus", () => {
+    openCombobox(true);
+  });
+
+  els.patientIdInput.addEventListener("input", () => {
+    if (!state.comboboxOpen) {
+      state.comboboxOpen = true;
+      els.patientComboboxList.classList.remove("hidden");
+      els.patientIdInput.setAttribute("aria-expanded", "true");
+    }
+    state.comboboxHighlightIndex = -1;
+    renderComboboxList(els.patientIdInput.value);
+  });
+
+  els.patientIdInput.addEventListener("keydown", (event) => {
+    const matches = getFilteredPatients(els.patientIdInput.value);
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      if (!state.comboboxOpen) {
+        openCombobox(false);
+      }
+      if (matches.length > 0) {
+        state.comboboxHighlightIndex = (state.comboboxHighlightIndex + 1) % matches.length;
+        renderComboboxList(els.patientIdInput.value);
+      }
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      if (matches.length > 0) {
+        state.comboboxHighlightIndex =
+          state.comboboxHighlightIndex <= 0
+            ? matches.length - 1
+            : state.comboboxHighlightIndex - 1;
+        renderComboboxList(els.patientIdInput.value);
+      }
+    } else if (event.key === "Enter" && state.comboboxOpen) {
+      if (state.comboboxHighlightIndex >= 0 && matches[state.comboboxHighlightIndex]) {
+        event.preventDefault();
+        selectRegisteredPatient(matches[state.comboboxHighlightIndex].patient_id);
+      } else {
+        const exact = resolveRegisteredPatient(els.patientIdInput.value);
+        if (exact) {
+          event.preventDefault();
+          selectRegisteredPatient(exact.patient_id);
+        }
+      }
+    } else if (event.key === "Escape" && state.comboboxOpen) {
+      closeCombobox();
+    }
+  });
+
+  els.patientIdInput.addEventListener("blur", () => {
+    setTimeout(() => {
+      const exact = resolveRegisteredPatient(els.patientIdInput.value);
+      if (exact && exact.patient_id !== state.activePatientId) {
+        loadPatientHistory(exact.patient_id);
+      } else if (!els.patientIdInput.value.trim() && state.activePatientId) {
+        const activeRecord = findPatientRecord(state.activePatientId);
+        if (activeRecord) {
+          els.patientIdInput.value = formatPatientInputLabel(activeRecord);
+        }
+      }
+      closeCombobox();
+    }, 120);
+  });
+
+  els.patientComboboxToggle.addEventListener("click", () => {
+    if (state.comboboxOpen) {
+      closeCombobox();
+    } else {
+      openCombobox(true);
+      els.patientIdInput.focus();
+    }
+  });
 }
 
 function init() {
@@ -804,8 +991,12 @@ function init() {
     ) {
       closeAddPatientPopover();
     }
+    if (state.comboboxOpen && !els.patientCombobox.contains(event.target)) {
+      closeCombobox();
+    }
   });
 
+  setupComboboxEvents();
   els.symptomForm.addEventListener("submit", handleSymptomSubmit);
 
   els.sortSelect.addEventListener("change", () => {

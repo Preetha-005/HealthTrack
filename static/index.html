@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>HealthTrack — Patient Symptom Tracker</title>
-  <link rel="stylesheet" href="/static/styles.css?v=3">
+  <link rel="stylesheet" href="/static/styles.css?v=4">
 </head>
 <body>
   <header class="topbar">
@@ -27,7 +27,7 @@
           <select id="patient-select" aria-label="Select active patient">
             <option value="">No patients yet</option>
           </select>
-          <button type="button" id="add-patient-btn" class="btn btn-secondary">
+          <button type="button" id="add-patient-btn" class="btn btn-primary">
             Add Patient
           </button>
         </div>
@@ -36,18 +36,19 @@
             <strong>Register New Patient</strong>
           </div>
           <div class="popover-field">
-            <label for="new-patient-input">Patient ID *</label>
+            <label for="new-patient-input">Patient ID (Auto-generated)</label>
             <input
               id="new-patient-input"
+              class="readonly-input"
               type="text"
-              placeholder="e.g. P-104"
-              maxlength="64"
-              autocomplete="off"
-              required
+              readonly
+              aria-readonly="true"
+              tabindex="-1"
+              value="Generating..."
             >
           </div>
           <div class="popover-field">
-            <label for="new-patient-name">Full Name</label>
+            <label for="new-patient-name">Patient Name</label>
             <input
               id="new-patient-name"
               type="text"
@@ -72,9 +73,8 @@
               <label for="new-patient-gender">Gender</label>
               <select id="new-patient-gender">
                 <option value="">Select...</option>
-                <option value="Female">Female</option>
                 <option value="Male">Male</option>
-                <option value="Non-binary">Non-binary</option>
+                <option value="Female">Female</option>
                 <option value="Prefer not to say">Prefer not to say</option>
               </select>
             </div>
@@ -96,7 +96,6 @@
           </div>
         </form>
       </div>
-      <datalist id="known-patients"></datalist>
     </div>
   </header>
 
@@ -109,18 +108,37 @@
 
       <form id="symptom-form" novalidate>
         <div class="field">
-          <label for="patient-id-input">Patient ID</label>
-          <input
-            id="patient-id-input"
-            name="patient_id"
-            type="text"
-            list="known-patients"
-            placeholder="e.g. P-101"
-            maxlength="64"
-            autocomplete="off"
-            required
-          >
-          <p class="hint">Letters, numbers, dots, hyphens, or underscores.</p>
+          <label for="patient-id-input">Patient</label>
+          <div class="combobox" id="patient-combobox">
+            <div class="combobox-input-wrap">
+              <input
+                id="patient-id-input"
+                name="patient_id"
+                type="text"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded="false"
+                aria-controls="patient-combobox-list"
+                placeholder="Type ID or name, or select..."
+                maxlength="64"
+                autocomplete="off"
+                required
+              >
+              <button
+                type="button"
+                id="patient-combobox-toggle"
+                class="combobox-toggle"
+                aria-label="Toggle registered patients list"
+                tabindex="-1"
+              >
+                <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M5 7.5l5 5 5-5"></path>
+                </svg>
+              </button>
+            </div>
+            <ul id="patient-combobox-list" class="combobox-list hidden" role="listbox" aria-label="Registered patients"></ul>
+          </div>
+          <p class="hint">Select or search a registered patient (click Add Patient above for new patients).</p>
         </div>
 
         <div class="field">
@@ -266,6 +284,6 @@
     </div>
   </main>
 
-  <script src="/static/app.js?v=3"></script>
+  <script src="/static/app.js?v=4"></script>
 </body>
 </html>
