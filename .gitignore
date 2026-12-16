@@ -17,3 +17,6 @@ __pycache__/
 .env
 .DS_Store
 Thumbs.db
+
+# Personal study guide (keep out of assessment repo)
+HealthTrack_Beginner_Guide.pdf
