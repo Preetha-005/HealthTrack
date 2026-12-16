@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -9,6 +10,7 @@ from typing import Iterator, Literal
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "healthtrack.db"
 UTC_TIMESTAMP_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
+SEQUENTIAL_PATIENT_ID_RE = re.compile(r"^P(\d+)$", re.IGNORECASE)
 
 
 class DuplicatePatientError(ValueError):
@@ -96,31 +98,54 @@ def init_db(db_path: str | Path | None = None) -> None:
         )
 
 
+def _compute_next_patient_id(conn: sqlite3.Connection) -> str:
+    """Compute the next sequential patient ID (P001, P002, ...) inside a connection."""
+    rows = conn.execute("SELECT patient_id FROM patients").fetchall()
+    max_num = 0
+    for row in rows:
+        match = SEQUENTIAL_PATIENT_ID_RE.match(row["patient_id"])
+        if match:
+            max_num = max(max_num, int(match.group(1)))
+    return f"P{max_num + 1:03d}"
+
+
+def get_next_patient_id(db_path: str | Path | None = None) -> str:
+    """Preview the next sequential patient ID without reserving it."""
+    with get_connection(db_path) as conn:
+        return _compute_next_patient_id(conn)
+
+
 def create_patient(
-    patient_id: str,
+    patient_id: str | None = None,
     full_name: str = "",
     age: int | None = None,
     gender: str = "",
     notes: str = "",
     db_path: str | Path | None = None,
 ) -> dict:
-    """Register a unique patient with optional details and persist to SQLite."""
+    """Register a unique patient atomically; auto-generates P### if patient_id is omitted."""
     created_at = datetime.now(timezone.utc).strftime(UTC_TIMESTAMP_FORMAT)
+    path = resolve_db_path(db_path)
+    conn = sqlite3.connect(path, timeout=10.0, isolation_level=None)
+    conn.row_factory = sqlite3.Row
 
-    with get_connection(db_path) as conn:
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        resolved_id = patient_id if patient_id is not None else _compute_next_patient_id(conn)
+
         existing = conn.execute(
             "SELECT patient_id FROM patients WHERE LOWER(patient_id) = LOWER(?)",
-            (patient_id,),
+            (resolved_id,),
         ).fetchone()
         if existing is not None:
-            raise DuplicatePatientError(f"Patient ID '{patient_id}' already exists.")
+            raise DuplicatePatientError(f"Patient ID '{resolved_id}' already exists.")
 
         conn.execute(
             """
             INSERT INTO patients (patient_id, full_name, age, gender, notes, created_at)
             VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (patient_id, full_name, age, gender, notes, created_at),
+            (resolved_id, full_name, age, gender, notes, created_at),
         )
         row = conn.execute(
             """
@@ -128,10 +153,16 @@ def create_patient(
             FROM patients
             WHERE patient_id = ?
             """,
-            (patient_id,),
+            (resolved_id,),
         ).fetchone()
-
-    return dict(row)
+        conn.execute("COMMIT")
+        return dict(row)
+    except Exception:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
+    finally:
+        conn.close()
 
 
 def upsert_patient_details(

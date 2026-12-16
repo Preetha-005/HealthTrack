@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from app.db import (
     DuplicatePatientError,
     create_patient,
+    get_next_patient_id,
     get_patient,
     get_symptom_logs_for_patient,
     init_db,
@@ -21,6 +22,7 @@ from app.db import (
     resolve_db_path,
 )
 from app.schemas import (
+    NextPatientIdResponse,
     PatientCreate,
     PatientDetailsListResponse,
     PatientRecord,
@@ -79,6 +81,14 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
     )
     def get_patients_with_details() -> dict[str, list[dict]]:
         return {"patients": list_patients_with_details(db_path=resolved_db)}
+
+    @application.get(
+        "/api/patients/next-id",
+        response_model=NextPatientIdResponse,
+        tags=["patients"],
+    )
+    def preview_next_patient_id() -> dict[str, str]:
+        return {"next_patient_id": get_next_patient_id(db_path=resolved_db)}
 
     @application.get(
         "/api/patients/{patient_id}",

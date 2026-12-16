@@ -83,22 +83,42 @@ class SymptomCreate(BaseModel):
         return dt.astimezone(timezone.utc)
 
 
+ALLOWED_GENDERS = {"", "Male", "Female", "Prefer not to say"}
+
+
 class PatientCreate(BaseModel):
-    patient_id: str = Field(..., description="Unique identifier for the patient.")
+    patient_id: Optional[str] = Field(
+        default=None,
+        description="Optional explicit patient ID; automatically generated (P001, P002, ...) when omitted.",
+    )
     full_name: str = Field(default="", max_length=120, description="Patient's full name.")
     age: Optional[int] = Field(default=None, ge=0, le=130, description="Patient age in years.")
-    gender: str = Field(default="", max_length=40, description="Patient gender.")
+    gender: str = Field(
+        default="",
+        max_length=40,
+        description="Patient gender: Male, Female, or Prefer not to say.",
+    )
     notes: str = Field(default="", max_length=500, description="Brief clinical notes.")
 
     @field_validator("patient_id")
     @classmethod
-    def check_patient_id(cls, value: str) -> str:
+    def check_patient_id(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
         return validate_patient_id_value(value)
 
-    @field_validator("full_name", "gender", "notes")
+    @field_validator("full_name", "notes")
     @classmethod
     def strip_text_fields(cls, value: str) -> str:
         return value.strip()
+
+    @field_validator("gender")
+    @classmethod
+    def check_gender(cls, value: str) -> str:
+        cleaned = value.strip()
+        if cleaned not in ALLOWED_GENDERS:
+            raise ValueError("Gender must be Male, Female, or Prefer not to say.")
+        return cleaned
 
     @field_validator("age", mode="before")
     @classmethod
@@ -108,6 +128,10 @@ class PatientCreate(BaseModel):
         if isinstance(value, bool) or not isinstance(value, int):
             raise ValueError("Age must be a whole number between 0 and 130.")
         return value
+
+
+class NextPatientIdResponse(BaseModel):
+    next_patient_id: str
 
 
 class PatientRecord(BaseModel):
