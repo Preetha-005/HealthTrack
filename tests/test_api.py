@@ -186,3 +186,65 @@ def test_list_patients_returns_distinct_sorted_ids(client: TestClient) -> None:
     res = client.get("/api/patients")
     assert res.status_code == 200
     assert res.json() == {"patients": ["P-100", "P-200"]}
+
+
+def test_register_patient_persists_with_empty_logs(client: TestClient) -> None:
+    create_res = client.post("/api/patients", json={"patient_id": "  P-301  "})
+    assert create_res.status_code == 201
+    body = create_res.json()
+    assert body["patient_id"] == "P-301"
+    assert "created_at" in body
+
+    list_res = client.get("/api/patients")
+    assert list_res.status_code == 200
+    assert list_res.json() == {"patients": ["P-301"]}
+
+    logs_res = client.get("/api/patients/P-301/symptoms")
+    assert logs_res.status_code == 200
+    assert logs_res.json()["count"] == 0
+    assert logs_res.json()["logs"] == []
+
+
+def test_register_patient_rejects_duplicates_exact_and_case_insensitive(client: TestClient) -> None:
+    first = client.post("/api/patients", json={"patient_id": "P-401"})
+    assert first.status_code == 201
+
+    exact_dup = client.post("/api/patients", json={"patient_id": "P-401"})
+    assert exact_dup.status_code == 409
+    assert "already exists" in exact_dup.json()["detail"].lower()
+
+    case_dup = client.post("/api/patients", json={"patient_id": "p-401"})
+    assert case_dup.status_code == 409
+
+
+@pytest.mark.parametrize("bad_patient_id", ["", "   ", "P/401", "../admin"])
+def test_register_patient_rejects_invalid_id(client: TestClient, bad_patient_id: str) -> None:
+    res = client.post("/api/patients", json={"patient_id": bad_patient_id})
+    assert res.status_code == 422
+
+
+def test_registered_patient_persists_across_app_restart(tmp_path: Path) -> None:
+    db_file = tmp_path / "restart_check.db"
+
+    app_one = create_app(db_path=db_file)
+    with TestClient(app_one) as client_one:
+        res = client_one.post("/api/patients", json={"patient_id": "P-500"})
+        assert res.status_code == 201
+
+    app_two = create_app(db_path=db_file)
+    with TestClient(app_two) as client_two:
+        list_res = client_two.get("/api/patients")
+        assert list_res.status_code == 200
+        assert "P-500" in list_res.json()["patients"]
+
+        # Logging a symptom for the registered patient also works seamlessly.
+        symptom_res = client_two.post(
+            "/api/symptoms",
+            json={
+                "patient_id": "P-500",
+                "symptom_description": "Mild sore throat",
+                "severity": 3,
+            },
+        )
+        assert symptom_res.status_code == 201
+        assert client_two.get("/api/patients/P-500/symptoms").json()["count"] == 1
