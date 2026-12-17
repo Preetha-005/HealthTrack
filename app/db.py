@@ -18,6 +18,14 @@ class DuplicatePatientError(ValueError):
 
 
 def resolve_db_path(db_path: str | Path | None = None) -> Path:
+    """Choose the database path from an argument, environment, or default.
+
+    Args:
+        db_path: Optional database file path.
+
+    Returns:
+        The database file path to use.
+    """
     if db_path is not None:
         return Path(db_path)
     env_path = os.getenv("HEALTHTRACK_DB_PATH")
@@ -26,6 +34,14 @@ def resolve_db_path(db_path: str | Path | None = None) -> Path:
 
 @contextmanager
 def get_connection(db_path: str | Path | None = None) -> Iterator[sqlite3.Connection]:
+    """Open a database connection and manage its transaction.
+
+    Args:
+        db_path: Optional database file path.
+
+    Returns:
+        An iterator yielding the open SQLite connection.
+    """
     path = resolve_db_path(db_path)
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
@@ -40,7 +56,14 @@ def get_connection(db_path: str | Path | None = None) -> Iterator[sqlite3.Connec
 
 
 def init_db(db_path: str | Path | None = None) -> None:
-    """Create the patients and symptom_logs tables and indexes if they do not exist."""
+    """Create or update the patient and symptom tables and indexes.
+
+    Args:
+        db_path: Optional database file path.
+
+    Returns:
+        None.
+    """
     with get_connection(db_path) as conn:
         conn.execute(
             """
@@ -99,7 +122,14 @@ def init_db(db_path: str | Path | None = None) -> None:
 
 
 def _compute_next_patient_id(conn: sqlite3.Connection) -> str:
-    """Compute the next sequential patient ID (P001, P002, ...) inside a connection."""
+    """Find the next sequential patient ID using an open connection.
+
+    Args:
+        conn: An open SQLite connection.
+
+    Returns:
+        The next patient ID, such as P001.
+    """
     rows = conn.execute("SELECT patient_id FROM patients").fetchall()
     max_num = 0
     for row in rows:
@@ -110,7 +140,14 @@ def _compute_next_patient_id(conn: sqlite3.Connection) -> str:
 
 
 def get_next_patient_id(db_path: str | Path | None = None) -> str:
-    """Preview the next sequential patient ID without reserving it."""
+    """Preview the next sequential patient ID without reserving it.
+
+    Args:
+        db_path: Optional database file path.
+
+    Returns:
+        The next patient ID, such as P001.
+    """
     with get_connection(db_path) as conn:
         return _compute_next_patient_id(conn)
 
@@ -123,7 +160,19 @@ def create_patient(
     notes: str = "",
     db_path: str | Path | None = None,
 ) -> dict:
-    """Register a unique patient atomically; auto-generates P### if patient_id is omitted."""
+    """Register a unique patient and generate an ID if needed.
+
+    Args:
+        patient_id: Optional ID to assign to the patient.
+        full_name: Patient's full name.
+        age: Patient's age in years.
+        gender: Patient's gender.
+        notes: Notes about the patient.
+        db_path: Optional database file path.
+
+    Returns:
+        The created patient record.
+    """
     created_at = datetime.now(timezone.utc).strftime(UTC_TIMESTAMP_FORMAT)
     path = resolve_db_path(db_path)
     conn = sqlite3.connect(path, timeout=10.0, isolation_level=None)
@@ -173,7 +222,19 @@ def upsert_patient_details(
     notes: str = "",
     db_path: str | Path | None = None,
 ) -> dict:
-    """Create a patient or fill missing details on an existing patient record."""
+    """Create a patient or fill missing details on an existing record.
+
+    Args:
+        patient_id: ID of the patient to create or update.
+        full_name: Patient's full name.
+        age: Patient's age in years.
+        gender: Patient's gender.
+        notes: Notes about the patient.
+        db_path: Optional database file path.
+
+    Returns:
+        The patient's record.
+    """
     created_at = datetime.now(timezone.utc).strftime(UTC_TIMESTAMP_FORMAT)
     with get_connection(db_path) as conn:
         existing = conn.execute(
@@ -209,7 +270,15 @@ def upsert_patient_details(
 
 
 def get_patient(patient_id: str, db_path: str | Path | None = None) -> dict | None:
-    """Fetch a single patient's details by ID."""
+    """Fetch one patient's details by ID.
+
+    Args:
+        patient_id: ID of the patient to find.
+        db_path: Optional database file path.
+
+    Returns:
+        The patient record, or None if no patient matches.
+    """
     with get_connection(db_path) as conn:
         row = conn.execute(
             """
@@ -223,7 +292,14 @@ def get_patient(patient_id: str, db_path: str | Path | None = None) -> dict | No
 
 
 def list_patients_with_details(db_path: str | Path | None = None) -> list[dict]:
-    """Return all registered patients with their details sorted by patient_id."""
+    """List patient records sorted by ID.
+
+    Args:
+        db_path: Optional database file path.
+
+    Returns:
+        Patient records sorted by patient ID.
+    """
     with get_connection(db_path) as conn:
         rows = conn.execute(
             """
@@ -242,7 +318,18 @@ def insert_symptom_log(
     timestamp: datetime,
     db_path: str | Path | None = None,
 ) -> dict:
-    """Persist a validated symptom log and return the created row."""
+    """Save a symptom log and return the created record.
+
+    Args:
+        patient_id: ID of the patient with the symptom.
+        symptom_description: Description of the symptom.
+        severity: Severity score from 1 to 10.
+        timestamp: Time when the symptom occurred.
+        db_path: Optional database file path.
+
+    Returns:
+        The saved symptom log record.
+    """
     normalized_ts = timestamp.astimezone(timezone.utc).strftime(UTC_TIMESTAMP_FORMAT)
     created_at = datetime.now(timezone.utc).strftime(UTC_TIMESTAMP_FORMAT)
 
@@ -275,7 +362,16 @@ def get_symptom_logs_for_patient(
     order: Literal["asc", "desc"] = "asc",
     db_path: str | Path | None = None,
 ) -> list[dict]:
-    """Fetch all symptom logs for a patient sorted chronologically by timestamp."""
+    """Fetch a patient's symptom logs in timestamp order.
+
+    Args:
+        patient_id: ID of the patient to search for.
+        order: Sort direction, either asc or desc.
+        db_path: Optional database file path.
+
+    Returns:
+        The patient's symptom log records.
+    """
     direction = "DESC" if order == "desc" else "ASC"
     query = f"""
         SELECT id, patient_id, symptom_description, severity, timestamp, created_at
@@ -289,7 +385,14 @@ def get_symptom_logs_for_patient(
 
 
 def list_patient_ids(db_path: str | Path | None = None) -> list[str]:
-    """Return all registered patient IDs sorted alphabetically."""
+    """List all registered patient IDs in alphabetical order.
+
+    Args:
+        db_path: Optional database file path.
+
+    Returns:
+        The registered patient IDs.
+    """
     with get_connection(db_path) as conn:
         rows = conn.execute(
             "SELECT patient_id FROM patients ORDER BY patient_id ASC"

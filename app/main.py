@@ -36,10 +36,26 @@ STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
 
 def create_app(db_path: str | Path | None = None) -> FastAPI:
+    """Create the HealthTrack API application.
+
+    Args:
+        db_path: Optional path to the SQLite database.
+
+    Returns:
+        The configured FastAPI application.
+    """
     resolved_db = resolve_db_path(db_path)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
+        """Set up the database when the application starts.
+
+        Args:
+            _: The FastAPI application being started.
+
+        Returns:
+            An async context manager for the application lifespan.
+        """
         init_db(resolved_db)
         yield
 
@@ -52,6 +68,11 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
 
     @application.get("/api/health", tags=["system"])
     def health_check() -> dict[str, str]:
+        """Return the API health status.
+
+        Returns:
+            A dictionary showing that the API is healthy.
+        """
         return {"status": "ok"}
 
     @application.post(
@@ -61,6 +82,14 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         tags=["symptoms"],
     )
     def create_symptom_log(payload: SymptomCreate) -> dict:
+        """Save a symptom log for a patient.
+
+        Args:
+            payload: Validated symptom details.
+
+        Returns:
+            The saved symptom log record.
+        """
         occurred_at = payload.timestamp or datetime.now(timezone.utc)
         return insert_symptom_log(
             patient_id=payload.patient_id,
@@ -72,6 +101,11 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
 
     @application.get("/api/patients", tags=["patients"])
     def get_patients() -> dict[str, list[str]]:
+        """List registered patient IDs.
+
+        Returns:
+            A dictionary containing the patient IDs.
+        """
         return {"patients": list_patient_ids(db_path=resolved_db)}
 
     @application.get(
@@ -80,6 +114,11 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         tags=["patients"],
     )
     def get_patients_with_details() -> dict[str, list[dict]]:
+        """List registered patients and their details.
+
+        Returns:
+            A dictionary containing patient records.
+        """
         return {"patients": list_patients_with_details(db_path=resolved_db)}
 
     @application.get(
@@ -88,6 +127,11 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         tags=["patients"],
     )
     def preview_next_patient_id() -> dict[str, str]:
+        """Preview the next patient ID.
+
+        Returns:
+            A dictionary containing the next patient ID.
+        """
         return {"next_patient_id": get_next_patient_id(db_path=resolved_db)}
 
     @application.get(
@@ -96,6 +140,14 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         tags=["patients"],
     )
     def get_single_patient(patient_id: str) -> dict:
+        """Fetch one patient's details.
+
+        Args:
+            patient_id: ID of the patient to find.
+
+        Returns:
+            The patient's record.
+        """
         try:
             cleaned_patient_id = validate_patient_id_value(patient_id)
         except ValueError as exc:
@@ -119,6 +171,14 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         tags=["patients"],
     )
     def register_patient(payload: PatientCreate) -> dict:
+        """Register a new patient.
+
+        Args:
+            payload: Validated patient details.
+
+        Returns:
+            The created patient record.
+        """
         try:
             return create_patient(
                 patient_id=payload.patient_id,
@@ -146,6 +206,15 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
             description="Sort order by symptom timestamp: 'asc' (oldest first) or 'desc' (newest first).",
         ),
     ) -> dict:
+        """Fetch a patient's symptom logs in the requested order.
+
+        Args:
+            patient_id: ID of the patient to find.
+            order: Sort direction, oldest first or newest first.
+
+        Returns:
+            The patient ID, log count, sort order, and symptom logs.
+        """
         try:
             cleaned_patient_id = validate_patient_id_value(patient_id)
         except ValueError as exc:
@@ -171,6 +240,11 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
 
         @application.get("/", include_in_schema=False)
         def serve_index() -> FileResponse:
+            """Serve the web application's main page.
+
+            Returns:
+                The static index page response.
+            """
             return FileResponse(
                 STATIC_DIR / "index.html",
                 headers={"Cache-Control": "no-store"},
