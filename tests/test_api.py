@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+"""Tests for HealthTrack API endpoints and validation."""
+
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -13,6 +15,14 @@ from app.main import create_app
 
 @pytest.fixture()
 def client(tmp_path: Path) -> TestClient:
+    """Create a test client with a temporary database.
+
+    Args:
+        tmp_path: Temporary directory provided by pytest.
+
+    Returns:
+        A test client connected to the test application.
+    """
     db_file = tmp_path / "test_healthtrack.db"
     test_app = create_app(db_path=db_file)
     with TestClient(test_app) as test_client:
@@ -20,6 +30,14 @@ def client(tmp_path: Path) -> TestClient:
 
 
 def test_health_and_frontend_served(client: TestClient) -> None:
+    """Check that the health API and home page are served.
+
+    Args:
+        client: Test client for the application.
+
+    Returns:
+        None.
+    """
     health_res = client.get("/api/health")
     assert health_res.status_code == 200
     assert health_res.json() == {"status": "ok"}
@@ -30,6 +48,14 @@ def test_health_and_frontend_served(client: TestClient) -> None:
 
 
 def test_create_symptom_log_and_default_timestamp(client: TestClient) -> None:
+    """Check symptom creation and the default timestamp.
+
+    Args:
+        client: Test client for the application.
+
+    Returns:
+        None.
+    """
     response = client.post(
         "/api/symptoms",
         json={
@@ -51,6 +77,15 @@ def test_create_symptom_log_and_default_timestamp(client: TestClient) -> None:
 
 @pytest.mark.parametrize("bad_severity", [0, -2, 11, 100, 5.5, True, False, "high", None])
 def test_rejects_invalid_severity(client: TestClient, bad_severity: object) -> None:
+    """Check that invalid symptom severity values are rejected.
+
+    Args:
+        client: Test client for the application.
+        bad_severity: Invalid severity value to submit.
+
+    Returns:
+        None.
+    """
     response = client.post(
         "/api/symptoms",
         json={
@@ -64,6 +99,15 @@ def test_rejects_invalid_severity(client: TestClient, bad_severity: object) -> N
 
 @pytest.mark.parametrize("bad_description", ["", "   ", "\n\t  "])
 def test_rejects_empty_symptom_description(client: TestClient, bad_description: str) -> None:
+    """Check that empty symptom descriptions are rejected.
+
+    Args:
+        client: Test client for the application.
+        bad_description: Empty or whitespace-only description to submit.
+
+    Returns:
+        None.
+    """
     response = client.post(
         "/api/symptoms",
         json={
@@ -77,6 +121,15 @@ def test_rejects_empty_symptom_description(client: TestClient, bad_description: 
 
 @pytest.mark.parametrize("bad_patient_id", ["", "   ", "P/101", "../admin"])
 def test_rejects_invalid_patient_id(client: TestClient, bad_patient_id: str) -> None:
+    """Check that invalid patient IDs are rejected for symptom logs.
+
+    Args:
+        client: Test client for the application.
+        bad_patient_id: Invalid patient ID to submit.
+
+    Returns:
+        None.
+    """
     response = client.post(
         "/api/symptoms",
         json={
@@ -89,6 +142,14 @@ def test_rejects_invalid_patient_id(client: TestClient, bad_patient_id: str) -> 
 
 
 def test_rejects_invalid_timestamp_format(client: TestClient) -> None:
+    """Check that invalid timestamp formats are rejected.
+
+    Args:
+        client: Test client for the application.
+
+    Returns:
+        None.
+    """
     response = client.post(
         "/api/symptoms",
         json={
@@ -102,6 +163,14 @@ def test_rejects_invalid_timestamp_format(client: TestClient) -> None:
 
 
 def test_retrieves_patient_logs_sorted_by_timestamp_and_isolated(client: TestClient) -> None:
+    """Check patient log filtering and chronological sorting.
+
+    Args:
+        client: Test client for the application.
+
+    Returns:
+        None.
+    """
     entries = [
         {
             "patient_id": "P-101",
@@ -156,6 +225,14 @@ def test_retrieves_patient_logs_sorted_by_timestamp_and_isolated(client: TestCli
 
 
 def test_empty_patient_returns_zero_logs(client: TestClient) -> None:
+    """Check that a patient with no logs gets an empty response.
+
+    Args:
+        client: Test client for the application.
+
+    Returns:
+        None.
+    """
     res = client.get("/api/patients/P-999/symptoms")
     assert res.status_code == 200
     assert res.json() == {
@@ -167,11 +244,27 @@ def test_empty_patient_returns_zero_logs(client: TestClient) -> None:
 
 
 def test_invalid_sort_order_returns_422(client: TestClient) -> None:
+    """Check that an invalid log sort order is rejected.
+
+    Args:
+        client: Test client for the application.
+
+    Returns:
+        None.
+    """
     res = client.get("/api/patients/P-101/symptoms?order=random")
     assert res.status_code == 422
 
 
 def test_list_patients_returns_distinct_sorted_ids(client: TestClient) -> None:
+    """Check that patient IDs are listed once and in sorted order.
+
+    Args:
+        client: Test client for the application.
+
+    Returns:
+        None.
+    """
     client.post(
         "/api/symptoms",
         json={"patient_id": "P-200", "symptom_description": "Cough", "severity": 2},
@@ -191,6 +284,14 @@ def test_list_patients_returns_distinct_sorted_ids(client: TestClient) -> None:
 
 
 def test_register_patient_persists_with_empty_logs(client: TestClient) -> None:
+    """Check that a new patient is saved with no symptom logs.
+
+    Args:
+        client: Test client for the application.
+
+    Returns:
+        None.
+    """
     create_res = client.post("/api/patients", json={"patient_id": "  P-301  "})
     assert create_res.status_code == 201
     body = create_res.json()
@@ -208,6 +309,14 @@ def test_register_patient_persists_with_empty_logs(client: TestClient) -> None:
 
 
 def test_register_patient_rejects_duplicates_exact_and_case_insensitive(client: TestClient) -> None:
+    """Check that duplicate patient IDs are rejected regardless of case.
+
+    Args:
+        client: Test client for the application.
+
+    Returns:
+        None.
+    """
     first = client.post("/api/patients", json={"patient_id": "P-401"})
     assert first.status_code == 201
 
@@ -221,11 +330,28 @@ def test_register_patient_rejects_duplicates_exact_and_case_insensitive(client: 
 
 @pytest.mark.parametrize("bad_patient_id", ["", "   ", "P/401", "../admin"])
 def test_register_patient_rejects_invalid_id(client: TestClient, bad_patient_id: str) -> None:
+    """Check that invalid IDs are rejected when registering patients.
+
+    Args:
+        client: Test client for the application.
+        bad_patient_id: Invalid patient ID to submit.
+
+    Returns:
+        None.
+    """
     res = client.post("/api/patients", json={"patient_id": bad_patient_id})
     assert res.status_code == 422
 
 
 def test_registered_patient_persists_across_app_restart(tmp_path: Path) -> None:
+    """Check that patient data remains after restarting the application.
+
+    Args:
+        tmp_path: Temporary directory provided by pytest.
+
+    Returns:
+        None.
+    """
     db_file = tmp_path / "restart_check.db"
 
     app_one = create_app(db_path=db_file)
@@ -253,6 +379,14 @@ def test_registered_patient_persists_across_app_restart(tmp_path: Path) -> None:
 
 
 def test_register_and_fetch_patient_details(client: TestClient) -> None:
+    """Check that patient details can be saved and fetched.
+
+    Args:
+        client: Test client for the application.
+
+    Returns:
+        None.
+    """
     create_res = client.post(
         "/api/patients",
         json={
@@ -285,6 +419,15 @@ def test_register_and_fetch_patient_details(client: TestClient) -> None:
 
 @pytest.mark.parametrize("bad_age", [-1, 131, True, "thirty"])
 def test_register_patient_rejects_invalid_age(client: TestClient, bad_age: object) -> None:
+    """Check that invalid patient ages are rejected.
+
+    Args:
+        client: Test client for the application.
+        bad_age: Invalid age value to submit.
+
+    Returns:
+        None.
+    """
     res = client.post(
         "/api/patients",
         json={"patient_id": "P-602", "age": bad_age},
@@ -293,6 +436,14 @@ def test_register_patient_rejects_invalid_age(client: TestClient, bad_age: objec
 
 
 def test_migrates_legacy_patients_table_without_details(tmp_path: Path) -> None:
+    """Check that older patient tables gain the missing detail fields.
+
+    Args:
+        tmp_path: Temporary directory provided by pytest.
+
+    Returns:
+        None.
+    """
     db_file = tmp_path / "legacy.db"
     conn = sqlite3.connect(db_file)
     conn.execute(
@@ -315,6 +466,14 @@ def test_migrates_legacy_patients_table_without_details(tmp_path: Path) -> None:
 
 
 def test_auto_generates_sequential_patient_ids_and_previews_next(client: TestClient) -> None:
+    """Check patient ID previews and automatic ID generation.
+
+    Args:
+        client: Test client for the application.
+
+    Returns:
+        None.
+    """
     preview_1 = client.get("/api/patients/next-id")
     assert preview_1.status_code == 200
     assert preview_1.json() == {"next_patient_id": "P001"}
@@ -341,6 +500,14 @@ def test_auto_generates_sequential_patient_ids_and_previews_next(client: TestCli
 
 
 def test_auto_generation_preserves_legacy_ids_and_persists_across_restart(tmp_path: Path) -> None:
+    """Check automatic IDs with legacy IDs and an application restart.
+
+    Args:
+        tmp_path: Temporary directory provided by pytest.
+
+    Returns:
+        None.
+    """
     db_file = tmp_path / "sequential_restart.db"
 
     app_one = create_app(db_path=db_file)
@@ -371,11 +538,27 @@ def test_auto_generation_preserves_legacy_ids_and_persists_across_restart(tmp_pa
 
 
 def test_concurrent_patient_registrations_produce_unique_sequential_ids(tmp_path: Path) -> None:
+    """Check concurrent registrations receive unique sequential IDs.
+
+    Args:
+        tmp_path: Temporary directory provided by pytest.
+
+    Returns:
+        None.
+    """
     db_file = tmp_path / "concurrent.db"
     test_app = create_app(db_path=db_file)
 
     with TestClient(test_app) as client:
         def register_one(idx: int) -> tuple[int, str]:
+            """Register a patient and return the response status and ID.
+
+            Args:
+                idx: Number used in the test patient's name.
+
+            Returns:
+                The HTTP status code and generated patient ID.
+            """
             res = client.post("/api/patients", json={"full_name": f"Patient {idx}"})
             return res.status_code, res.json()["patient_id"]
 
@@ -389,5 +572,14 @@ def test_concurrent_patient_registrations_produce_unique_sequential_ids(tmp_path
 
 @pytest.mark.parametrize("bad_gender", ["Non-binary", "Other", "Unknown"])
 def test_rejects_disallowed_gender_values(client: TestClient, bad_gender: str) -> None:
+    """Check that unsupported gender values are rejected.
+
+    Args:
+        client: Test client for the application.
+        bad_gender: Unsupported gender value to submit.
+
+    Returns:
+        None.
+    """
     res = client.post("/api/patients", json={"full_name": "Alex", "gender": bad_gender})
     assert res.status_code == 422
