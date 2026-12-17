@@ -13,6 +13,11 @@ from app.db import (
 
 
 def seed() -> None:
+    """Add sample patients and symptom logs to the local database.
+
+    Returns:
+        None.
+    """
     init_db()
     now = datetime.now(timezone.utc)
 
