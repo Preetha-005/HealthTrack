@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>HealthTrack — Patient Symptom Tracker</title>
-  <link rel="stylesheet" href="/static/styles.css?v=5">
+  <link rel="stylesheet" href="/static/styles.css?v=7">
 </head>
 <body>
   <header class="topbar">
@@ -195,17 +195,39 @@
     </section>
 
     <div class="main-column">
-      <section class="card patient-directory-card" aria-label="Patient codes and details">
-        <div class="directory-header">
-          <span class="directory-label">Patients (click a code to view trends &amp; logs)</span>
-        </div>
-        <div id="patient-code-strip" class="patient-code-strip" role="list"></div>
-        <div id="patient-details-bar" class="patient-details-bar">
-          <div class="patient-details-main">
-            <strong id="detail-name">No patient selected</strong>
-            <span id="detail-meta" class="muted">Select or add a patient to view details.</span>
+      <section class="card patient-profile-card" aria-labelledby="patient-profile-heading">
+        <div class="card-header card-header-inline profile-header">
+          <div>
+            <span class="profile-eyebrow">Patient Overview</span>
+            <h2 id="patient-profile-heading">
+              <span id="detail-name">No patient selected</span>
+            </h2>
           </div>
-          <p id="detail-notes" class="patient-notes hidden"></p>
+          <span id="detail-id-badge" class="patient-tag">&mdash;</span>
+        </div>
+
+        <div class="profile-grid">
+          <div class="profile-item">
+            <span class="profile-label">Patient ID</span>
+            <strong id="detail-id" class="profile-value">&mdash;</strong>
+          </div>
+          <div class="profile-item">
+            <span class="profile-label">Age</span>
+            <strong id="detail-age" class="profile-value">&mdash;</strong>
+          </div>
+          <div class="profile-item">
+            <span class="profile-label">Gender</span>
+            <strong id="detail-gender" class="profile-value">&mdash;</strong>
+          </div>
+          <div class="profile-item">
+            <span class="profile-label">Registered</span>
+            <strong id="detail-registered" class="profile-value">&mdash;</strong>
+          </div>
+        </div>
+
+        <div class="profile-notes-box">
+          <span class="profile-label">Clinical Notes</span>
+          <p id="detail-notes" class="profile-notes-text">Select or add a patient to view clinical notes.</p>
         </div>
       </section>
 
@@ -284,6 +306,6 @@
     </div>
   </main>
 
-  <script src="/static/app.js?v=6"></script>
+  <script src="/static/app.js?v=7"></script>
 </body>
 </html>

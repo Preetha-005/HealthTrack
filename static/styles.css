@@ -497,102 +497,70 @@ input[type="range"] {
   color: var(--success-text);
 }
 
-.patient-directory-card {
-  padding: 14px 18px;
+.patient-profile-card {
+  padding: 18px 20px;
 }
 
-.directory-header {
-  margin-bottom: 10px;
+.profile-header {
+  margin-bottom: 14px;
+  align-items: center;
 }
 
-.directory-label {
-  font-size: 0.78rem;
-  font-weight: 600;
+.profile-eyebrow {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 700;
   color: var(--muted);
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
+  margin-bottom: 2px;
 }
 
-.patient-code-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+.patient-profile-card h2 {
+  margin: 0;
+  font-size: 1.12rem;
+  color: var(--accent);
+}
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
   margin-bottom: 12px;
 }
 
-.patient-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 11px;
-  border-radius: 999px;
-  border: 1px solid rgba(196, 211, 228, 0.85);
-  background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  color: var(--text);
-  font-size: 0.84rem;
-  font-family: inherit;
-  cursor: pointer;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+.profile-item {
+  background: rgba(234, 242, 248, 0.55);
+  border: 1px solid rgba(196, 211, 228, 0.7);
+  border-radius: 8px;
+  padding: 9px 12px;
 }
 
-.patient-chip:hover {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
-  transform: translateY(-1px);
-}
-
-.patient-chip:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--accent-ring);
-}
-
-.patient-chip.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #ffffff;
-}
-
-.patient-chip.active:hover {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
-  color: #ffffff;
-}
-
-.patient-chip-code {
-  font-weight: 700;
-}
-
-.patient-chip-name {
-  opacity: 0.85;
-  font-size: 0.8rem;
-}
-
-.patient-details-bar {
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
-
-.patient-details-main {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.patient-details-main strong {
-  font-size: 0.96rem;
-  color: var(--accent);
-}
-
-.patient-notes {
-  margin: 4px 0 0;
-  font-size: 0.84rem;
+.profile-label {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 600;
   color: var(--muted);
+  margin-bottom: 2px;
+}
+
+.profile-value {
+  font-size: 0.94rem;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.profile-notes-box {
+  background: rgba(248, 250, 252, 0.75);
+  border: 1px solid rgba(196, 211, 228, 0.65);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.profile-notes-text {
+  margin: 2px 0 0;
+  font-size: 0.88rem;
+  color: var(--text);
 }
 
 .summary-grid {
@@ -758,6 +726,7 @@ tbody tr:last-child td {
     grid-template-columns: 1fr;
   }
 
+  .profile-grid,
   .summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

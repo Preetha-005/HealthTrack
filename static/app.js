@@ -26,9 +26,12 @@ const els = {
   savePatientBtn: document.getElementById("save-patient-btn"),
   cancelPatientBtn: document.getElementById("cancel-patient-btn"),
   addPatientError: document.getElementById("add-patient-error"),
-  patientCodeStrip: document.getElementById("patient-code-strip"),
   detailName: document.getElementById("detail-name"),
-  detailMeta: document.getElementById("detail-meta"),
+  detailIdBadge: document.getElementById("detail-id-badge"),
+  detailId: document.getElementById("detail-id"),
+  detailAge: document.getElementById("detail-age"),
+  detailGender: document.getElementById("detail-gender"),
+  detailRegistered: document.getElementById("detail-registered"),
   detailNotes: document.getElementById("detail-notes"),
   symptomForm: document.getElementById("symptom-form"),
   patientCombobox: document.getElementById("patient-combobox"),
@@ -329,87 +332,53 @@ function selectRegisteredPatient(patientId) {
   loadPatientHistory(patientId);
 }
 
-function renderPatientCodeStrip() {
-  els.patientCodeStrip.innerHTML = "";
-
-  if (state.patients.length === 0) {
-    const msg = document.createElement("span");
-    msg.className = "muted";
-    msg.textContent = "No patients registered yet. Click Add Patient to create one.";
-    els.patientCodeStrip.appendChild(msg);
-    return;
+function formatRegisteredDate(isoString) {
+  if (!isoString) {
+    return "\u2014";
   }
-
-  state.patients.forEach((patient) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = `patient-chip${patient.patient_id === state.activePatientId ? " active" : ""}`;
-    btn.setAttribute("role", "listitem");
-    btn.setAttribute(
-      "aria-pressed",
-      patient.patient_id === state.activePatientId ? "true" : "false"
-    );
-
-    const codeSpan = document.createElement("span");
-    codeSpan.className = "patient-chip-code";
-    codeSpan.textContent = patient.patient_id;
-    btn.appendChild(codeSpan);
-
-    if (patient.full_name) {
-      const nameSpan = document.createElement("span");
-      nameSpan.className = "patient-chip-name";
-      nameSpan.textContent = patient.full_name;
-      btn.appendChild(nameSpan);
-    }
-
-    btn.addEventListener("click", () => {
-      clearFormFeedback();
-      loadPatientHistory(patient.patient_id);
-    });
-
-    els.patientCodeStrip.appendChild(btn);
-  });
+  const parsed = new Date(isoString);
+  if (Number.isNaN(parsed.getTime())) {
+    return "\u2014";
+  }
+  return new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(parsed);
 }
 
 function renderPatientDetails(patientId) {
   if (!patientId) {
     els.detailName.textContent = "No patient selected";
-    els.detailMeta.textContent = "Select or add a patient to view details.";
-    els.detailNotes.textContent = "";
-    els.detailNotes.classList.add("hidden");
+    els.detailIdBadge.textContent = "\u2014";
+    els.detailId.textContent = "\u2014";
+    els.detailAge.textContent = "\u2014";
+    els.detailGender.textContent = "\u2014";
+    els.detailRegistered.textContent = "\u2014";
+    els.detailNotes.textContent = "Select or add a patient to view clinical notes.";
     return;
   }
 
   const record = findPatientRecord(patientId);
   if (!record) {
     els.detailName.textContent = `Patient ${patientId}`;
-    els.detailMeta.textContent = "No patient profile details recorded.";
-    els.detailNotes.textContent = "";
-    els.detailNotes.classList.add("hidden");
+    els.detailIdBadge.textContent = patientId;
+    els.detailId.textContent = patientId;
+    els.detailAge.textContent = "Not specified";
+    els.detailGender.textContent = "Not specified";
+    els.detailRegistered.textContent = "\u2014";
+    els.detailNotes.textContent = "No clinical notes recorded.";
     return;
   }
 
-  els.detailName.textContent = record.full_name
-    ? `${record.full_name} (${record.patient_id})`
-    : `Patient ${record.patient_id}`;
-
-  const metaParts = [];
-  if (record.age !== null && record.age !== undefined) {
-    metaParts.push(`${record.age} yrs`);
-  }
-  if (record.gender) {
-    metaParts.push(record.gender);
-  }
-  els.detailMeta.textContent =
-    metaParts.length > 0 ? metaParts.join(" \u00b7 ") : "Age & gender not specified";
-
-  if (record.notes) {
-    els.detailNotes.textContent = record.notes;
-    els.detailNotes.classList.remove("hidden");
-  } else {
-    els.detailNotes.textContent = "";
-    els.detailNotes.classList.add("hidden");
-  }
+  els.detailName.textContent = record.full_name || "Unnamed patient";
+  els.detailIdBadge.textContent = record.patient_id;
+  els.detailId.textContent = record.patient_id;
+  els.detailAge.textContent =
+    record.age !== null && record.age !== undefined ? `${record.age} yrs` : "Not specified";
+  els.detailGender.textContent = record.gender || "Not specified";
+  els.detailRegistered.textContent = formatRegisteredDate(record.created_at);
+  els.detailNotes.textContent = record.notes || "No clinical notes recorded.";
 }
 
 function renderPatientOptions(preferredPatientId = null) {
@@ -421,7 +390,6 @@ function renderPatientOptions(preferredPatientId = null) {
     emptyOption.textContent = "No patients yet";
     els.patientSelect.appendChild(emptyOption);
     els.patientSelect.disabled = true;
-    renderPatientCodeStrip();
     return "";
   }
 
@@ -442,7 +410,6 @@ function renderPatientOptions(preferredPatientId = null) {
   }
 
   els.patientSelect.value = selectedId;
-  renderPatientCodeStrip();
   return selectedId;
 }
 
@@ -457,7 +424,6 @@ function renderNoPatientSelected() {
   state.logsAsc = [];
   els.activePatientBadge.textContent = "No patient selected";
   els.patientIdInput.value = "";
-  renderPatientCodeStrip();
   renderPatientDetails("");
   renderSummary([]);
   renderChart([]);
@@ -481,7 +447,6 @@ async function loadPatientHistory(patientId) {
   }
   els.activePatientBadge.textContent = `Patient: ${trimmed}`;
   els.historyError.classList.add("hidden");
-  renderPatientCodeStrip();
   renderPatientDetails(trimmed);
 
   const requestId = ++state.historyRequestId;
