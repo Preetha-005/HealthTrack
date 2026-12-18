@@ -11,6 +11,15 @@ from typing import Iterator, Literal
 DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "healthtrack.db"
 UTC_TIMESTAMP_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
 SEQUENTIAL_PATIENT_ID_RE = re.compile(r"^P(\d+)$", re.IGNORECASE)
+PATIENT_COLUMNS = "patient_id, full_name, age, gender, notes, created_at"
+
+
+def _fetch_patient_row(conn: sqlite3.Connection, patient_id: str) -> sqlite3.Row | None:
+    """Return the patient row for an exact patient ID, or None."""
+    return conn.execute(
+        f"SELECT {PATIENT_COLUMNS} FROM patients WHERE patient_id = ?",
+        (patient_id,),
+    ).fetchone()
 
 
 class DuplicatePatientError(ValueError):
@@ -43,7 +52,7 @@ def get_connection(db_path: str | Path | None = None) -> Iterator[sqlite3.Connec
         An iterator yielding the open SQLite connection.
     """
     path = resolve_db_path(db_path)
-    conn = sqlite3.connect(path)
+    conn = sqlite3.connect(path, timeout=10.0)
     conn.row_factory = sqlite3.Row
     try:
         yield conn
@@ -196,14 +205,7 @@ def create_patient(
             """,
             (resolved_id, full_name, age, gender, notes, created_at),
         )
-        row = conn.execute(
-            """
-            SELECT patient_id, full_name, age, gender, notes, created_at
-            FROM patients
-            WHERE patient_id = ?
-            """,
-            (resolved_id,),
-        ).fetchone()
+        row = _fetch_patient_row(conn, resolved_id)
         conn.execute("COMMIT")
         return dict(row)
     except Exception:
@@ -258,14 +260,7 @@ def upsert_patient_details(
                 """,
                 (full_name, age, gender, notes, patient_id),
             )
-        row = conn.execute(
-            """
-            SELECT patient_id, full_name, age, gender, notes, created_at
-            FROM patients
-            WHERE patient_id = ?
-            """,
-            (patient_id,),
-        ).fetchone()
+        row = _fetch_patient_row(conn, patient_id)
     return dict(row)
 
 
@@ -280,14 +275,7 @@ def get_patient(patient_id: str, db_path: str | Path | None = None) -> dict | No
         The patient record, or None if no patient matches.
     """
     with get_connection(db_path) as conn:
-        row = conn.execute(
-            """
-            SELECT patient_id, full_name, age, gender, notes, created_at
-            FROM patients
-            WHERE patient_id = ?
-            """,
-            (patient_id,),
-        ).fetchone()
+        row = _fetch_patient_row(conn, patient_id)
     return dict(row) if row is not None else None
 
 
@@ -302,11 +290,7 @@ def list_patients_with_details(db_path: str | Path | None = None) -> list[dict]:
     """
     with get_connection(db_path) as conn:
         rows = conn.execute(
-            """
-            SELECT patient_id, full_name, age, gender, notes, created_at
-            FROM patients
-            ORDER BY patient_id ASC
-            """
+            f"SELECT {PATIENT_COLUMNS} FROM patients ORDER BY patient_id ASC"
         ).fetchall()
     return [dict(row) for row in rows]
 
@@ -334,16 +318,24 @@ def insert_symptom_log(
     created_at = datetime.now(timezone.utc).strftime(UTC_TIMESTAMP_FORMAT)
 
     with get_connection(db_path) as conn:
-        conn.execute(
-            "INSERT OR IGNORE INTO patients (patient_id, created_at) VALUES (?, ?)",
-            (patient_id, created_at),
+        existing_patient = conn.execute(
+            "SELECT patient_id FROM patients WHERE LOWER(patient_id) = LOWER(?)",
+            (patient_id,),
+        ).fetchone()
+        canonical_patient_id = (
+            existing_patient["patient_id"] if existing_patient is not None else patient_id
         )
+        if existing_patient is None:
+            conn.execute(
+                "INSERT OR IGNORE INTO patients (patient_id, created_at) VALUES (?, ?)",
+                (canonical_patient_id, created_at),
+            )
         cursor = conn.execute(
             """
             INSERT INTO symptom_logs (patient_id, symptom_description, severity, timestamp, created_at)
             VALUES (?, ?, ?, ?, ?)
             """,
-            (patient_id, symptom_description, severity, normalized_ts, created_at),
+            (canonical_patient_id, symptom_description, severity, normalized_ts, created_at),
         )
         row = conn.execute(
             """

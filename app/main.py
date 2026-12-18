@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query, status
+from fastapi import FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -33,6 +33,17 @@ from app.schemas import (
 )
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+
+
+def _parse_patient_id_or_422(patient_id: str) -> str:
+    """Validate a path patient_id or raise HTTP 422."""
+    try:
+        return validate_patient_id_value(patient_id)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
 
 
 def create_app(db_path: str | Path | None = None) -> FastAPI:
@@ -65,6 +76,15 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         description="API for logging patient symptoms and reviewing severity trends over time.",
         lifespan=lifespan,
     )
+
+    @application.middleware("http")
+    async def add_security_headers(request: Request, call_next) -> Response:
+        """Attach baseline security headers to HTTP responses."""
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        return response
 
     @application.get("/api/health", tags=["system"])
     def health_check() -> dict[str, str]:
@@ -148,13 +168,7 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         Returns:
             The patient's record.
         """
-        try:
-            cleaned_patient_id = validate_patient_id_value(patient_id)
-        except ValueError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=str(exc),
-            ) from exc
+        cleaned_patient_id = _parse_patient_id_or_422(patient_id)
 
         record = get_patient(cleaned_patient_id, db_path=resolved_db)
         if record is None:
@@ -215,13 +229,7 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         Returns:
             The patient ID, log count, sort order, and symptom logs.
         """
-        try:
-            cleaned_patient_id = validate_patient_id_value(patient_id)
-        except ValueError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=str(exc),
-            ) from exc
+        cleaned_patient_id = _parse_patient_id_or_422(patient_id)
 
         logs = get_symptom_logs_for_patient(
             patient_id=cleaned_patient_id,
