@@ -2,6 +2,7 @@ from __future__ import annotations
 
 """Tests for HealthTrack API endpoints and validation."""
 
+import re
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -10,7 +11,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.main import create_app
+from app.db import get_connection, init_db
+from app.main import STATIC_DIR, create_app
 
 
 @pytest.fixture()
@@ -583,3 +585,137 @@ def test_rejects_disallowed_gender_values(client: TestClient, bad_gender: str) -
     """
     res = client.post("/api/patients", json={"full_name": "Alex", "gender": bad_gender})
     assert res.status_code == 422
+
+
+def test_rejects_description_over_max_length_and_missing_fields(client: TestClient) -> None:
+    """Check max description length and required fields on symptom creation."""
+    too_long = client.post(
+        "/api/symptoms",
+        json={
+            "patient_id": "P001",
+            "symptom_description": "x" * 501,
+            "severity": 5,
+        },
+    )
+    assert too_long.status_code == 422
+
+    missing_severity = client.post(
+        "/api/symptoms",
+        json={"patient_id": "P001", "symptom_description": "Headache"},
+    )
+    assert missing_severity.status_code == 422
+
+
+def test_subsecond_and_identical_timestamp_sorting(client: TestClient) -> None:
+    """Check sub-second precision and deterministic id tie-breaking on identical timestamps."""
+    logs = [
+        {
+            "patient_id": "P001",
+            "symptom_description": "Later subsecond",
+            "severity": 5,
+            "timestamp": "2026-12-10T10:00:00.500Z",
+        },
+        {
+            "patient_id": "P001",
+            "symptom_description": "Earlier subsecond",
+            "severity": 3,
+            "timestamp": "2026-12-10T10:00:00.100Z",
+        },
+        {
+            "patient_id": "P001",
+            "symptom_description": "Same time first",
+            "severity": 4,
+            "timestamp": "2026-12-10T12:00:00Z",
+        },
+        {
+            "patient_id": "P001",
+            "symptom_description": "Same time second",
+            "severity": 6,
+            "timestamp": "2026-12-10T12:00:00Z",
+        },
+    ]
+    for item in logs:
+        assert client.post("/api/symptoms", json=item).status_code == 201
+
+    asc_logs = client.get("/api/patients/P001/symptoms?order=asc").json()["logs"]
+    assert [row["symptom_description"] for row in asc_logs] == [
+        "Earlier subsecond",
+        "Later subsecond",
+        "Same time first",
+        "Same time second",
+    ]
+
+    desc_logs = client.get("/api/patients/P001/symptoms?order=desc").json()["logs"]
+    assert [row["symptom_description"] for row in desc_logs] == [
+        "Same time second",
+        "Same time first",
+        "Later subsecond",
+        "Earlier subsecond",
+    ]
+
+
+def test_symptom_submission_resolves_canonical_patient_case(client: TestClient) -> None:
+    """Check symptom logging with different casing does not duplicate patient records."""
+    reg = client.post("/api/patients", json={"full_name": "Elena Vance"})
+    assert reg.status_code == 201
+    assert reg.json()["patient_id"] == "P001"
+
+    log_res = client.post(
+        "/api/symptoms",
+        json={
+            "patient_id": "p001",
+            "symptom_description": "Mild fatigue",
+            "severity": 3,
+        },
+    )
+    assert log_res.status_code == 201
+    assert log_res.json()["patient_id"] == "P001"
+    assert client.get("/api/patients").json() == {"patients": ["P001"]}
+
+
+def test_get_patient_symptoms_rejects_invalid_patient_id(client: TestClient) -> None:
+    """Check invalid path patient IDs return 422."""
+    res = client.get("/api/patients/%20%20/symptoms")
+    assert res.status_code == 422
+
+
+def test_sqlite_check_constraint_enforces_severity_bounds(tmp_path: Path) -> None:
+    """Verify the SQLite CHECK constraint enforces severity 1-10 even directly."""
+    db_file = tmp_path / "constraint_check.db"
+    init_db(db_file)
+
+    with pytest.raises(sqlite3.IntegrityError):
+        with get_connection(db_file) as conn:
+            conn.execute(
+                """
+                INSERT INTO symptom_logs (patient_id, symptom_description, severity, timestamp, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                ("P001", "Invalid severity", 11, "2026-12-10T10:00:00.000000Z", "2026-12-10T10:00:00.000000Z"),
+            )
+
+
+def test_security_headers_and_static_assets_served(client: TestClient) -> None:
+    """Check security headers and static JS/CSS delivery."""
+    health_res = client.get("/api/health")
+    assert health_res.headers.get("x-content-type-options") == "nosniff"
+    assert health_res.headers.get("x-frame-options") == "DENY"
+    assert health_res.headers.get("referrer-policy") == "strict-origin-when-cross-origin"
+
+    js_res = client.get("/static/app.js")
+    css_res = client.get("/static/styles.css")
+    assert js_res.status_code == 200
+    assert css_res.status_code == 200
+    assert "#03396C" in css_res.text
+
+
+def test_frontend_dom_ids_match_html() -> None:
+    """Verify every DOM ID referenced by static/app.js exists in static/index.html."""
+    html_text = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    js_text = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+
+    referenced_ids = set(re.findall(r'getElementById\("([^"]+)"\)', js_text))
+    html_ids = set(re.findall(r'id="([^"]+)"', html_text))
+
+    missing = referenced_ids - html_ids
+    assert not missing, f"Missing DOM IDs in index.html: {sorted(missing)}"

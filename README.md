@@ -121,6 +121,30 @@ Register a new patient with optional profile details (`full_name`, `age`, `gende
 ### `GET /api/health`
 Simple health check endpoint returning `{"status": "ok"}`.
 
+## Architecture & Data Flow
+
+```text
+Browser UI (static/index.html + static/app.js)
+  ├─ Patient selection, Add Patient popover, searchable symptom combobox
+  ├─ fetchJson() with 8s AbortController timeout & structured error parsing
+  ▼
+FastAPI API Layer (app/main.py)
+  ├─ Security headers middleware (nosniff, DENY framing, Referrer-Policy)
+  ├─ Pydantic Validation (app/schemas.py: SymptomCreate, PatientCreate)
+  ▼
+SQLite Persistence Layer (app/db.py)
+  ├─ patients (patient_id PK, full_name, age, gender, notes, created_at)
+  └─ symptom_logs (id, patient_id, symptom_description, severity CHECK 1..10, timestamp UTC, created_at)
+```
+
+## Security & Correctness
+
+- **Parameterized SQL Queries**: All queries use `?` placeholders; sort direction is strictly allow-listed (`ASC`/`DESC`).
+- **Atomic ID Generation**: `POST /api/patients` uses a SQLite `BEGIN IMMEDIATE` transaction so concurrent requests generate sequential `P001`, `P002`, ... IDs without race conditions.
+- **Canonical Case Consistency**: Symptom submissions resolve case-insensitively to registered patient IDs without creating duplicate patient rows.
+- **XSS & Browser Hardening**: User-entered text is rendered solely via `textContent` (never `innerHTML`), and responses include `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy`.
+- **Stale-Request Protection**: Rapid patient switches in the UI discard out-of-order responses using a request sequence counter.
+
 ## Key Decisions & Trade-offs
 
 - **FastAPI + SQLite**: Chosen for strong request validation via Pydantic, clear automatic schema docs, and zero-setup local persistence. SQLite is ideal for single-node local evaluation; moving to PostgreSQL later would only require swapping the connection/query helpers in `app/db.py`.
@@ -132,9 +156,9 @@ Simple health check endpoint returning `{"status": "ok"}`.
 ## AI Usage
 
 - **Tools used**: Antigravity (Gemini) coding assistant.
-- **What it touched**: Assisted with scaffolding the FastAPI endpoints, Pydantic validation rules, SQLite helper functions, vanilla JS frontend (including the SVG severity trend chart), `pytest` suite, `seed.py`, and initial README draft.
+- **What it touched**: Assisted with scaffolding and iterating on the FastAPI endpoints, Pydantic validation rules, SQLite helper functions, vanilla JS frontend (searchable combobox, patient directory, frosted navy theme, SVG trend chart), `pytest` suite, `seed.py`, and `README.md`.
 - **What I verified and adjusted**:
-  - Reviewed validation edge cases to ensure whitespace-only inputs, non-integer/boolean severities (since `isinstance(True, int)` is `True` in Python), and malformed patient IDs are rejected with `422`.
-  - Verified chronological sorting when timestamps arrive out of order or with timezone offsets by normalizing to fixed-width UTC ISO-8601 strings.
-  - Verified frontend error handling (empty inputs, API validation messages, server unavailable/timeout states) and XSS safety (`textContent` rather than `innerHTML` for user-entered descriptions).
-  - Ran `pytest -v` and manually verified the live server and UI end-to-end.
+  - Reviewed validation edge cases to ensure whitespace-only inputs, non-integer/boolean severities (since `isinstance(True, int)` is `True` in Python), disallowed gender values, and malformed patient IDs are rejected with `422`.
+  - Verified chronological sorting for timezone-offset, sub-second, and identical timestamps, plus `BEGIN IMMEDIATE` sequential ID generation under concurrent requests.
+  - Verified frontend error handling (empty inputs, API validation messages, server unavailable/timeout states, stale request race guard) and XSS safety (`textContent` rather than `innerHTML`).
+  - Ran `pytest -v` (all automated tests passing) and manually verified the live server and UI end-to-end.
