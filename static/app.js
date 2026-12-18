@@ -9,6 +9,7 @@ const state = {
   activePatientId: "",
   sortOrder: "desc",
   logsAsc: [],
+  historyRequestId: 0,
   comboboxOpen: false,
   comboboxHighlightIndex: -1,
 };
@@ -144,10 +145,14 @@ async function openAddPatientPopover() {
 
   try {
     const data = await fetchJson("/api/patients/next-id");
-    els.newPatientInput.value = data.next_patient_id;
+    if (!els.addPatientForm.classList.contains("hidden")) {
+      els.newPatientInput.value = data.next_patient_id;
+    }
   } catch (err) {
-    els.newPatientInput.value = "Auto";
-    showAddPatientError(err.message);
+    if (!els.addPatientForm.classList.contains("hidden")) {
+      els.newPatientInput.value = "Auto";
+      showAddPatientError(err.message);
+    }
   }
 }
 
@@ -479,15 +484,23 @@ async function loadPatientHistory(patientId) {
   renderPatientCodeStrip();
   renderPatientDetails(trimmed);
 
+  const requestId = ++state.historyRequestId;
+
   try {
     const data = await fetchJson(
       `/api/patients/${encodeURIComponent(trimmed)}/symptoms?order=asc`
     );
+    if (requestId !== state.historyRequestId) {
+      return;
+    }
     state.logsAsc = data.logs || [];
     renderSummary(state.logsAsc);
     renderChart(state.logsAsc);
     renderTable();
   } catch (err) {
+    if (requestId !== state.historyRequestId) {
+      return;
+    }
     els.historyErrorText.textContent = err.message;
     els.historyError.classList.remove("hidden");
   }
@@ -669,6 +682,19 @@ function renderChart(logsAsc) {
   els.chartSvg.appendChild(firstLabel);
 
   if (points.length > 1) {
+    if (points.length >= 3 && timeSpan > 0) {
+      const midTime = new Date(minTime + timeSpan / 2).toISOString();
+      const midLabel = createSvgElement("text", {
+        x: pad.left + plotW / 2,
+        y: height - 12,
+        "text-anchor": "middle",
+        fill: "#5c6978",
+        "font-size": 11,
+      });
+      midLabel.textContent = formatShortDate(midTime);
+      els.chartSvg.appendChild(midLabel);
+    }
+
     const lastLabel = createSvgElement("text", {
       x: width - pad.right,
       y: height - 12,
@@ -723,6 +749,7 @@ function renderChart(logsAsc) {
 
     circle.addEventListener("mouseenter", showTip);
     circle.addEventListener("focus", showTip);
+    circle.addEventListener("click", showTip);
     circle.addEventListener("mouseleave", hideTip);
     circle.addEventListener("blur", hideTip);
 
