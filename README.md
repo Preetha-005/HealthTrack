@@ -155,10 +155,8 @@ SQLite Persistence Layer (app/db.py)
 
 ## AI Usage
 
-- **Tools used**: Antigravity (Gemini) coding assistant.
-- **What it touched**: Assisted with scaffolding and iterating on the FastAPI endpoints, Pydantic validation rules, SQLite helper functions, vanilla JS frontend (searchable combobox, patient directory, frosted navy theme, SVG trend chart), `pytest` suite, `seed.py`, and `README.md`.
-- **What I verified and adjusted**:
-  - Reviewed validation edge cases to ensure whitespace-only inputs, non-integer/boolean severities (since `isinstance(True, int)` is `True` in Python), disallowed gender values, and malformed patient IDs are rejected with `422`.
-  - Verified chronological sorting for timezone-offset, sub-second, and identical timestamps, plus `BEGIN IMMEDIATE` sequential ID generation under concurrent requests.
-  - Verified frontend error handling (empty inputs, API validation messages, server unavailable/timeout states, stale request race guard) and XSS safety (`textContent` rather than `innerHTML`).
-  - Ran `pytest -v` (all automated tests passing) and manually verified the live server and UI end-to-end.
+AI tools were used to support the development of HealthTrack, with my primary focus being backend development.
+
+- **Frontend Development:** The frontend was developed using AI-assisted code generation based on my requirements, including the user interface, styling, patient selection, interactive visualizations, and error handling.
+- **Backend Development:** I focused on the backend architecture, REST API endpoints, database operations, and data validation. ChatGPT was used to clarify technical concepts, resolve doubts, obtain syntax guidance, and assist with implementation and debugging.
+- **Development Approach:** AI-generated solutions were reviewed and refined based on the project requirements, with an emphasis on understanding the implementation and maintaining functionality.
